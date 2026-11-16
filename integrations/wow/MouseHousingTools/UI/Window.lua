@@ -24,8 +24,6 @@ function Window.New(settings, uiState, hadSettings)
     local models = uiState.models or {}
     uiState.models = models
     models.percent, models.itemPercent = models.percent or 100, models.itemPercent or 100
-    if not MHT.ModelLibrary.Get(models.id) then models.id = MHT.ModelLibrary.Entries[1].id end
-    if models.source ~= "import" then models.source = "library" end
     local move = uiState.move or {}
     uiState.move = move
     for _, axis in ipairs({ "x", "y", "z" }) do
