@@ -53,8 +53,7 @@ function SketchPanel:Refresh()
     self.options:SetShown(plan ~= nil)
     self.modelSize:SetNumber(self.settings.percent)
     self.itemSize:SetNumber(self.settings.itemPercent)
-    local top = self.picker:PlaceBelow(self.options)
-    self.container:SetContentHeight(plan and top + self.height or 0)
+    self.container:SetContentHeight(self.picker:PlaceBelow(self.options, self.height))
 end
 
 function SketchPanel:UpdateControls()
