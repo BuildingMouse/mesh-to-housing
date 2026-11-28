@@ -1,0 +1,49 @@
+name: Release addon
+
+on:
+  push:
+    tags: ["MouseHousingTools-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The packager packs the whole repository it runs in, so it gets one that holds only the addon.
+      # Its tag is the bare version, which becomes the zip name and @project-version@.
+      - name: Copy the addon into its own repository
+        run: |
+          version="${GITHUB_REF_NAME#MouseHousingTools-}"
+          build="$RUNNER_TEMP/MouseHousingTools"
+          if ! grep -qx "## $version" integrations/wow/MouseHousingTools/CHANGELOG.md; then
+            echo "CHANGELOG.md has no '## $version' section." >&2
+            exit 1
+          fi
+          cp -r integrations/wow/MouseHousingTools "$build"
+          cp LICENSE "$build/LICENSE"
+          cd "$build"
+          git init -q
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "$GITHUB_REF_NAME"
+          git tag "$version"
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # No GitHub token here, or the packager would make a release under the bare tag.
+      - uses: BigWigsMods/packager@v2
+        with:
+          args: -t ${{ env.BUILD }}
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+
+      - name: Publish the GitHub release
+        run: |
+          awk -v v="$VERSION" '/^## /{p = ($2 == v); next} p' "$BUILD/CHANGELOG.md" > notes.md
+          gh release create "$GITHUB_REF_NAME" "$BUILD"/.release/*.zip --verify-tag \
+            --title "Mouse Housing Tools $VERSION" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64", "setuptools-scm>=8"]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "mesh-to-housing"
 dynamic = ["version"]
 description = "Mesh sparsification for spatial construction guides"
 requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["numpy>=1.24,<3", "trimesh>=4.6,<5", "pycollada>=0.8,<1", "pydantic>=2.6,<3", "pyyaml>=6,<7"]
 
 [project.optional-dependencies]
@@ -20,6 +22,11 @@ where = ["src"]
 include = ["mesh_to_housing*"]
 
 [tool.setuptools_scm]
+# Only v* tags are library versions. The WoW addon has its own MouseHousingTools-* tags.
+tag_regex = "^v(?P<version>\\d[^+]*)$"
+
+[tool.setuptools_scm.scm.git]
+describe_command = "git describe --dirty --tags --long --match 'v[0-9]*'"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/integration"]

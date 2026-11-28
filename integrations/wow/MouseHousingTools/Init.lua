@@ -1,7 +1,10 @@
 local addonName, MHT = ...
 
--- Shows the Developer tools button. Change it, then /reload.
+-- Shows the Developer tools button. Release builds drop the block below, so players never see it.
+MHT.DEV_MODE = false
+--@debug@
 MHT.DEV_MODE = true
+--@end-debug@
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
