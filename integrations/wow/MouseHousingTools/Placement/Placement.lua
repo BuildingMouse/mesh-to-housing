@@ -184,6 +184,26 @@ function Placement:End(message)
     self:SetState("idle", message)
 end
 
+-- While preparing, any camera move changes the spot under the cursor. While building, only
+-- moving an item follows the camera, so turning and resizing are left alone.
+function Placement:WatchingCamera()
+    if self.stage == "preparing" and self.cursor and self:Busy() then return "prepare" end
+    if self.stage == "building" and self.state == "moving" and self.motion:IsTranslating() then return "move" end
+end
+
+function Placement:CameraUsed(kind)
+    local watching = self:WatchingCamera()
+    if watching == "prepare" then
+        self:Abort(kind == "character" and "Preparation stopped because your character moved."
+            or "Preparation stopped because the camera moved.")
+    elseif watching == "move" and self:CheckBuildContext() then
+        self:Interrupt("The camera moved. Face your build direction again.")
+    else
+        return nil
+    end
+    return self.status
+end
+
 -- Switches once and waits; asks again if the player leaves the mode later.
 function Placement:EnsureMode(mode)
     if self.api:Mode() == Enum.HouseEditorMode[mode] then

@@ -15,9 +15,9 @@ local function round(value)
     return math.floor(value * 1000 + 0.5) / 1000
 end
 
-function Mover.New(api, shift, notify)
+function Mover.New(api, shift, notify, camera)
     local self = setmetatable({ api = api, shift = shift, notify = notify, motion = MHT.Motion.New(api),
-        state = "idle", clicked = false, seen = 0 }, Mover)
+        camera = camera, state = "idle", clicked = false, seen = 0 }, Mover)
     self.keys = MHT.KeyCapture.New(api, "Move", function(message) self:CaptureStopped(message) end)
     return self
 end
@@ -82,6 +82,7 @@ function Mover:Halt(message)
     if self:StillSelected(self.guid) then pcall(self.api.Cancel, self.api) end
     self.state = "idle"
     self.notify(message .. BACK, true)
+    return message .. BACK
 end
 
 function Mover:Save(done)
@@ -112,6 +113,8 @@ end
 
 function Mover:StartCapture()
     if self:Busy() then return nil, "Wait for the current move to finish." end
+    -- The camera keys are taken over first, because a capture stops when key bindings change.
+    self.camera:Update("move")
     local started, reason = self.keys:Start()
     if not started then return nil, reason end
     self.state, self.guid, self.handled = "capturing", self.keys.guid, self.keys.guid
@@ -132,7 +135,7 @@ end
 
 -- The item is saved where the player left it, so it doesn't jump back when they click the next one.
 function Mover:CaptureStopped(reason)
-    if self.state ~= "capturing" then return end
+    if self.state ~= "capturing" or self.cameraMoved then return end
     local captured = self:Captured()
     if captured.x == 0 and captured.y == 0 and captured.z == 0 then
         self:Finish(reason or "Nothing was captured, so the distance didn't change.")
@@ -143,6 +146,25 @@ function Mover:CaptureStopped(reason)
         self:Save("Ready to move.")
     else
         self:Finish((reason and reason .. " " or "") .. "The distance was kept, but the item moved back.")
+    end
+end
+
+-- The camera
+
+-- A capture only holds for the camera angle it was made at, like the moves made from it.
+function Mover:WatchingCamera()
+    if self.state == "capturing" or self.state == "moving" and self.motion:IsTranslating() then return "move" end
+end
+
+-- A capture spoilt by the camera keeps the old distance and puts the item back.
+function Mover:CameraUsed()
+    if self.state == "capturing" then
+        self.cameraMoved = true
+        self.keys:Stop()
+        self.cameraMoved = nil
+        return self:Halt("The camera moved, so the capture stopped. The distance didn't change.")
+    elseif self.state == "moving" then
+        return self:Halt("The camera moved, so the move stopped.")
     end
 end
 

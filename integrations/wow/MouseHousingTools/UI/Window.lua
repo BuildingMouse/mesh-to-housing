@@ -37,9 +37,12 @@ function Window.New(settings, uiState)
     self.placement = MHT.Placement.New(MHT.Housing, function(message, completed, total)
         self:OnPlacementMessage(message, completed, total)
     end)
+    self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end,
+        function(mode) self:OnCameraKeyBlocked(mode) end)
+    self.notices = MHT.Notices.New()
     self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
         self:OnMoveMessage(message, halted, rule)
-    end)
+    end, self.camera)
     self:CreateFrame()
     self.developer = MHT.DeveloperWindow.New(self)
     self.settingsPanel = MHT.SettingsPanel.New(self, self.frame)
@@ -230,7 +233,12 @@ function Window:RestoreBuild()
     local saved = self.uiState.buildProgress
     if not saved then return end
     if self.tabs[saved.mode] then self:SelectMode(saved.mode) end
-    if not self.placement:RestoreBuild(saved.placement) then self.uiState.buildProgress = nil end
+    -- The player has seen the camera rule for this build already.
+    self.notices.ruleStage = "building"
+    if not self.placement:RestoreBuild(saved.placement) then
+        self.notices.ruleStage = nil
+        self.uiState.buildProgress = nil
+    end
 end
 
 function Window:SaveBuildProgress()
@@ -403,6 +411,28 @@ function Window:OnMoveMessage(message, halted, rule)
     if message then self:SetStatus(message) end
 end
 
+-- The camera
+
+-- A stopped build keeps its message up until it resumes. The window opens, in case it was closed.
+function Window:OnCameraUsed(kind)
+    local placement = self.placement
+    local message = placement:CameraUsed(kind) or self.mover:CameraUsed()
+    if not message then return end
+    self.notices:Show(message, placement:Paused() and function() return placement:Paused() end or nil)
+    if not self.frame:IsShown() then self:Toggle() end
+end
+
+function Window:OnCameraKeyBlocked(mode)
+    self.notices:Show(mode == "prepare" and "Camera keys and zoom are off while the copies are made."
+        or "Camera keys are off while the item moves.")
+end
+
+function Window:WatchCamera()
+    local placement, mover = self.placement, self.mover
+    local guid = placement.activeGUID or mover:Busy() and mover.guid or nil
+    self.camera:Update(placement:WatchingCamera() or mover:WatchingCamera(), guid)
+end
+
 function Window:SkipItem()
     local ok, skipped, reason = pcall(self.placement.Skip, self.placement)
     if not ok then self.placement:Abort(MHT.Util.ErrorText(skipped))
@@ -414,6 +444,7 @@ function Window:SetStatus(message)
 end
 
 function Window:OnPlacementMessage(message, completed, total)
+    self.notices:ShowCameraRule(self.placement.stage)
     self:SaveBuildProgress()
     self:FitToBuild()
     self:SetStatus(message)
@@ -487,6 +518,8 @@ function Window:UpdateControls()
 end
 
 function Window:Update(elapsed)
+    self:WatchCamera()
+    self.notices:Update(elapsed)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())
@@ -551,5 +584,7 @@ function Window:SetHousingParent(parent)
     self.frame:SetFrameLevel((parent.GetFrameLevel and parent:GetFrameLevel() or 0) + 90)
     self.developer:SetParent(parent)
     self.mover:SetHousingParent(parent)
+    self.camera:SetHousingParent(parent)
+    self.notices:SetParent(parent)
     self.frame:SetShown(shown)
 end
