@@ -476,7 +476,7 @@ end
 function Calibration:Abort(message)
     local wasBusy = self:Busy()
     self.motion:Stop()
-    if self.capture:Busy() or self.capture.bindingsInstalled then self.capture:Stop() end
+    if self.capture:Busy() or self.capture:HasBindings() then self.capture:Stop() end
     local selected = self.api:Selected()
     local pending = (self.state == "copy" or self.state == "placing") and self.api:HasPendingCopy()
     self.state = "idle"

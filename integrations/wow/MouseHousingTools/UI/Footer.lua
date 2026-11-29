@@ -21,7 +21,9 @@ function Footer.New(window, parent)
     local frame = UI.Surface(parent, 964, 78, "footer")
     self.frame = frame
     self.count = UI.Heading(frame, "", 14, 12, 170)
+    self.count:SetWordWrap(false)
     local clock = MHT.Theme.Icon(frame, "clock", 12)
+    self.clock = clock
     clock:ClearAllPoints()
     clock:SetPoint("TOPLEFT", 14, -35)
     self.time = UI.Muted(frame, "", 0, 0)
@@ -32,6 +34,7 @@ function Footer.New(window, parent)
     timeHint:SetPoint("TOPLEFT", clock, "TOPLEFT", -4, 5)
     timeHint:SetPoint("BOTTOMRIGHT", self.time, "BOTTOMRIGHT", 4, -3)
     timeHint:EnableMouse(true)
+    self.timeHint = timeHint
     UI.Tooltip(timeHint, "Time", "The addon's own work at the measured editor speeds. Clicking copies and waiting for WoW can add time.")
     self.progress = UI.Bar(frame, 560, MHT.Theme.Colors.rail)
     self.progress:SetPoint("TOPLEFT", 14, -52)
@@ -58,7 +61,22 @@ function Footer.New(window, parent)
     self.pile:SetLabelWidth(110)
     MHT.Theme.Font(self.pile.label, "secondary")
     UI.Tooltip(self.pile, "Use existing pile", "Skip preparation and move each copy you click from the pile.")
+
+    -- The Move tab's actions take the build buttons' places.
+    self.move = anchor(UI.Button(frame, "Move item", 0, 0, 120, function() window:MoveItem() end, "primary", 40),
+        "TOPRIGHT", -14, -14)
+    UI.Tooltip(self.move, "Move item", "Move the selected item by the distance, then save it.")
+    -- While an item moves, Stop takes the check's place.
+    self.moveStop = anchor(UI.Button(frame, "Stop", 0, 0, 120, function() window:StopMove() end, nil, 40),
+        "TOPRIGHT", self.move, "TOPLEFT", -8, 0)
+    UI.Tooltip(self.moveStop, "Stop", "Stop the move and turn Move on select off. WoW puts the item back.")
+    self.onSelect = anchor(UI.Check(frame, "Move on select", 0, 0, false, function(checked) window:SetMoveOnSelect(checked) end),
+        "TOPRIGHT", self.move, "TOPLEFT", -120, -8)
+    self.onSelect:SetLabelWidth(110)
+    MHT.Theme.Font(self.onSelect.label, "secondary")
+    UI.Tooltip(self.onSelect, "Move on select", "Every item you click in Advanced mode moves by the distance and is saved.")
     self.status = UI.Muted(frame, "", 14, 61, 936)
+    self:SetMode("build")
     frame:HookScript("OnSizeChanged", function() self:Resize() end)
     return self
 end
@@ -68,7 +86,27 @@ function Footer:SetCompact(compact)
     self:Resize()
 end
 
+function Footer:SetMode(mode)
+    if self.mode == mode then return end
+    self.mode = mode
+    local moving = mode == "move"
+    if moving then
+        for _, widget in ipairs({ self.start, self.stop, self.skip, self.pile }) do widget:Hide() end
+    else
+        self.start:Show()
+    end
+    for _, widget in ipairs({ self.count, self.clock, self.time, self.timeHint }) do widget:SetShown(not moving) end
+    self.move:SetShown(moving)
+    self.onSelect:SetShown(moving)
+    self.moveStop:Hide()
+    self.laidOut = nil
+    self:Resize()
+end
+
 function Footer:RowWidth()
+    if self.mode == "move" then
+        return 14 + 120 + 144 + 14
+    end
     local buttons = 120
     if self.pile:IsShown() then buttons = buttons + 144 end
     if self.stop:IsShown() then buttons = buttons + 128 end
@@ -88,6 +126,7 @@ function Footer:Resize()
     local barY = stacked and 110 or compact and 62 or 52
     self.frame:SetHeight(stacked and 158 or compact and 104 or 78)
     self.start:SetPoint("TOPRIGHT", -14, stacked and -58 or -14)
+    self.move:SetPoint("TOPRIGHT", -14, stacked and -58 or -14)
     local barWidth = compact and width or width - 394
     self.progress:SetPoint("TOPLEFT", 14, -barY)
     self.progress:SetLength(barWidth)
@@ -138,5 +177,19 @@ function Footer:Update(placement, canStart, running, fromPile)
     self.pile:SetChecked(fromPile)
     self.pile:SetShown(not running)
     self.skip:SetShown(placement:CanSkip())
+    self:Resize()
+end
+
+-- With Move on select on, clicks do the moving, so the button just says to click.
+function Footer:UpdateMove(mover, busyElsewhere, onSelect, selected)
+    local moving, idle = mover.state == "moving", not busyElsewhere and not mover:Busy()
+    local waiting = onSelect and idle
+    self.move:SetEnabled(idle and not waiting and selected and not mover:IsZero())
+    self.move:SetText(moving and "Moving…" or mover.state == "saving" and "Saving…"
+        or waiting and "Click an item" or "Move item")
+    self.moveStop:SetShown(moving)
+    self.onSelect:SetShown(not moving)
+    self.onSelect:SetChecked(onSelect)
+    self.onSelect:SetEnabled(not busyElsewhere and not mover:Capturing())
     self:Resize()
 end

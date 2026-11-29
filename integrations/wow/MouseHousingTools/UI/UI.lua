@@ -212,14 +212,14 @@ function UI.StyleInput(edit, width, height)
     height = height or 26
     if edit.background then
         edit:SetSize(width, height)
-        edit.background:SetSize(width, height)
         return
     end
     for _, region in ipairs({ edit:GetRegions() }) do
         if region:GetObjectType() == "Texture" then region:Hide() end
     end
+    -- The box follows the field, so resizing the field later keeps the text inside it.
     local background = UI.Surface(edit, width, height, "input")
-    background:SetPoint("TOPLEFT", 0, 0)
+    background:SetAllPoints(edit)
     background:SetFrameLevel(math.max(0, edit:GetFrameLevel() - 1))
     edit:SetSize(width, height)
     edit:SetTextInsets(7, 7, 0, 0)
@@ -266,6 +266,11 @@ function UI.NumberBox(parent, x, y, width, value, onChange, limits)
             if onChange(number) == false then value = previous end
         end
         edit:SetText(tostring(value))
+    end
+    -- Read-only keeps the normal look, unlike a disabled field, but can't be clicked into.
+    function edit:SetReadOnly(readOnly)
+        self:EnableMouse(not readOnly)
+        if readOnly then self:ClearFocus() end
     end
     edit:SetScript("OnEnterPressed", function() edit:Commit(); edit:ClearFocus() end)
     edit:SetScript("OnEscapePressed", function() edit:SetText(tostring(value)); edit:ClearFocus() end)
@@ -475,7 +480,6 @@ function UI.Check(parent, label, x, y, checked, onChange)
     button:SetSize(24, 24)
     local box = UI.Surface(button, 18, 18, "check")
     box:SetPoint("LEFT", 0, 0)
-    box:SetFrameLevel(math.max(0, button:GetFrameLevel() - 1))
     local mark = Theme.Icon(box, "check", 14)
     local text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     Theme.Font(text, "label")

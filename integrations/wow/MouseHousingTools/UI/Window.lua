@@ -5,11 +5,13 @@ MHT.Window = Window
 
 -- The main window.
 
-local MODES = { { "shapes", "Shapes" }, { "sketch", "3D Sketch", dev = true }, { "sculpt", "3D Sculpt" } }
+local MODES = { { "shapes", "Shapes" }, { "move", "Move" }, { "sketch", "3D Sketch", dev = true },
+    { "sculpt", "3D Sculpt" } }
 -- Default and smallest sizes. The full and the small window keep their saved state under these prefixes.
 local SIZES = {
     window = { width = 1000, height = 724, minWidth = 820, minHeight = 560 },
     compact = { width = 640, height = 500, minWidth = 430, minHeight = 400 },
+    moveCompact = { width = 490, height = 282, minWidth = 340, minHeight = 200 },
 }
 
 local function centerOffset(frame)
@@ -24,11 +26,19 @@ function Window.New(settings, uiState)
     models.percent, models.itemPercent = models.percent or 100, models.itemPercent or 100
     if not MHT.ModelLibrary.Get(models.id) then models.id = MHT.ModelLibrary.Entries[1].id end
     if models.source ~= "import" then models.source = "library" end
+    local move = uiState.move or {}
+    uiState.move = move
+    for _, axis in ipairs({ "x", "y", "z" }) do
+        if not MHT.Util.Finite(move[axis]) then move[axis] = 0 end
+    end
 
     local self = setmetatable({ settings = settings, uiState = uiState, modelSettings = uiState.models,
-        mode = "shapes" }, Window)
+        moveSettings = move, mode = "shapes" }, Window)
     self.placement = MHT.Placement.New(MHT.Housing, function(message, completed, total)
         self:OnPlacementMessage(message, completed, total)
+    end)
+    self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
+        self:OnMoveMessage(message, halted, rule)
     end)
     self:CreateFrame()
     self.developer = MHT.DeveloperWindow.New(self)
@@ -100,12 +110,12 @@ function Window:CreateFrame()
     self.grip = UI.ResizeGrip(frame, function() self:SaveSize() end)
 end
 
--- The small window keeps only the preview and the footer.
+-- The small window keeps only the preview, or the Move tab's numbers, and the footer.
 function Window:Layout()
     local compact, frame, state, footer = self.compact, self.frame, self.uiState, self.footer
     local prefix = self:StatePrefix()
     local size = SIZES[prefix]
-    frame:SetResizeBounds(size.minWidth, size.minHeight)
+    frame:SetResizeBounds(size.minWidth, size.minHeight, 4096, 4096)
     frame:SetSize(math.max(size.minWidth, state[prefix .. "Width"] or size.width),
         math.max(size.minHeight, state[prefix .. "Height"] or size.height))
     local logo = compact and 28 or 54
@@ -115,8 +125,12 @@ function Window:Layout()
     self.title:SetPoint("TOPLEFT", compact and 48 or 84, compact and -14 or -20)
     self.close:SetPoint("TOPRIGHT", compact and -10 or -18, compact and -8 or -17)
     self.sizeButton.icon:SetShape(compact and "expand" or "shrink")
+    local moving = self.mode == "move"
     self.tabFrame:SetShown(not compact)
     self.settingsPanel.frame:SetShown(not compact)
+    self.previewPanel:SetShown(not moving)
+    self.moveCard:SetShown(moving and not compact)
+    self.moveStrip:SetShown(moving and compact)
     if self.developerButton then self.developerButton:SetShown(not compact) end
 
     -- The settings column keeps its width, and the preview and the footer take the rest.
@@ -141,6 +155,7 @@ function Window:Layout()
     else
         self.resetView:SetPoint("BOTTOMRIGHT", -14, 16)
     end
+    self:FitMoveStrip()
 end
 
 function Window:SetCompact(compact)
@@ -175,6 +190,13 @@ function Window:CreatePreview()
     local panel = UI.Surface(self.frame, 588, 512, "deep")
     self.previewPanel = panel
     self.previewHeading = UI.Heading(panel, "Preview", 14, 14, 270)
+    local move = self.settingsPanel.sections.move
+    self.moveCard = move:CreateCard(self.frame)
+    self.moveCard:SetAllPoints(panel)
+    self.moveStrip = move:CreateStrip(self.frame)
+    self.moveStrip:SetPoint("TOPLEFT", 12, -44)
+    self.moveStrip:SetPoint("TOPRIGHT", -12, -44)
+    self.frame:HookScript("OnSizeChanged", function() self:FitMoveStrip() end)
     self.preview = MHT.Preview.New(panel)
     MHT.Theme.Skin(self.preview.frame, nil)
 
@@ -218,7 +240,7 @@ function Window:SaveBuildProgress()
 end
 
 function Window:Busy()
-    return self.placement:Busy() or self.developer:Busy()
+    return self.placement:Busy() or self.developer:Busy() or self.mover:Busy()
 end
 
 -- Settings stay fixed from Prepare until the build ends.
@@ -229,6 +251,7 @@ end
 function Window:SelectMode(mode)
     if self:Locked() then return end
     self.mode = mode
+    self:Layout()
     self.settingsPanel:ScrollToTop()
     self:Refresh()
 end
@@ -287,16 +310,97 @@ function Window:StartPlacement()
     elseif not started then self:SetStatus(reason) end
 end
 
--- Ends whatever runs: a dev tool, or a build.
+-- Ends whatever runs: a dev tool, a move, or a build.
 function Window:EndPlacement(message)
-    if self.developer:Stop(message) then return end
+    if self.developer:Stop(message) or self.mover:Stop(message) then return end
     self.placement:End(message)
 end
 
 -- A build pauses on an error; anything else ends.
 function Window:OnError(message)
-    if self.developer:Stop(message) then return end
+    if self.developer:Stop(message) or self.mover:Stop(message) then return end
     self.placement:Abort(message)
+end
+
+-- The Move tab
+
+function Window:MoveItem()
+    if self:Locked() then return end
+    self.settingsPanel:CommitEdits()
+    local moved, reason = self.mover:Move()
+    if not moved then self:SetStatus(reason) end
+end
+
+function Window:ToggleCapture()
+    if self.mover:Capturing() then
+        self.mover:StopCapture()
+        return
+    end
+    if self:Locked() then return end
+    local started, reason = self.mover:StartCapture()
+    if not started then self:SetStatus(reason) end
+end
+
+function Window:StopMove()
+    self.moveOnSelect = false
+    self.mover:Stop()
+end
+
+function Window:SetMoveOnSelect(checked)
+    self.moveOnSelect = checked
+    if checked then self.mover:WatchFromHere() end
+    self:SetStatus(self:MoveState())
+    self:UpdateControls()
+end
+
+function Window:WatchMoveSelection()
+    local item = self.mover:SelectedItem()
+    local guid = item and item.decorGUID
+    if guid == self.moveItemGUID then return end
+    self.moveItemGUID = guid
+    self.moveItemName = item and (item.name or ("Decor item " .. tostring(item.decorID)))
+    if not self.mover:Busy() and guid ~= self.moveNoteGUID then
+        self.moveNoteGUID = nil
+        self:SetStatus(self:MoveState())
+    end
+    self:UpdateControls()
+end
+
+-- The small Move window is only as tall as its strip and the footer.
+function Window:FitMoveStrip()
+    if not (self.compact and self.mode == "move") then return end
+    local stripHeight = self.settingsPanel.sections.move:LayoutStrip(self.frame:GetWidth() - 24)
+    self.moveStrip:SetHeight(stripHeight)
+    local height = 44 + stripHeight + 8 + self.footer.frame:GetHeight() + 12
+    self.frame:SetResizeBounds(SIZES.moveCompact.minWidth, height, 4096, height)
+    if math.abs(self.frame:GetHeight() - height) > 0.5 then self.frame:SetHeight(height) end
+end
+
+-- The status line between messages.
+function Window:MoveState()
+    local mover = self.mover
+    if mover:Capturing() then return MHT.Mover.CAPTURING end
+    if not self.moveItemGUID then return "Click an item in Advanced mode." end
+    if mover:IsZero() then return "Set a distance first." end
+    if self.moveOnSelect then return "Click the next item." end
+    return "Ready to move."
+end
+
+-- Move on select only watches while the player can see the Move tab.
+function Window:WatchesSelection()
+    return self.moveOnSelect and self.mode == "move" and self.frame:IsShown()
+        and not self.placement:Busy() and not self.placement:HasSession() and not self.developer:Busy()
+end
+
+-- A move cut short turns Move on select off. A message stays until another item is selected.
+function Window:OnMoveMessage(message, halted, rule)
+    -- The small window has no card to show the rule on.
+    if message and rule and self.compact then message = message .. " " .. rule end
+    if halted then self.moveOnSelect = false end
+    local item = self.mover:SelectedItem()
+    self.moveNoteGUID = item and item.decorGUID or false
+    self:Refresh()
+    if message then self:SetStatus(message) end
 end
 
 function Window:SkipItem()
@@ -320,6 +424,11 @@ end
 
 function Window:UpdateProgress(reset)
     local placement, footer = self.placement, self.footer
+    if self.mode == "move" then
+        footer:SetProgress(self.mover:Progress())
+        self.preview:SetItemLooks({})
+        return
+    end
     local running = not reset and (placement:Busy() or placement:HasSession()) and placement.plan ~= nil
     local plan = running and placement.plan or self.plan
     local total = plan and #plan.items or 0
@@ -365,6 +474,13 @@ function Window:UpdateControls()
         tab:SetSelected(self.mode == mode)
     end
     if self.developerButton then self.developerButton:SetEnabled(not locked) end
+    self.footer:SetMode(self.mode == "move" and "move" or "build")
+    if self.mode == "move" then
+        local blocked = placement:Busy() or placement:HasSession() or developer:Busy()
+        self.footer:UpdateMove(self.mover, blocked, self.moveOnSelect, self.moveItemGUID ~= nil)
+        self.settingsPanel.sections.move:ShowItem(self.moveItemName, self.mover:Capturing())
+        return
+    end
     local canStart = placement:CanPause()
         or not busy and (placement:Ready() or placement:Paused() or not locked and self.plan ~= nil)
     self.footer:Update(placement, canStart, locked, self.useExistingPile)
@@ -373,13 +489,19 @@ end
 function Window:Update(elapsed)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
-    if self.placement:Busy() then self:UpdateProgress() end
+    self.mover:Update(elapsed, self:WatchesSelection())
+    if self.placement:Busy() or self.mover:Busy() then self:UpdateProgress() end
+    if self.mode == "move" then
+        self:WatchMoveSelection()
+        if self.mover:Capturing() then self.settingsPanel:Section():Refresh() end
+    end
     self.chrome:SetSuppressed(self.placement:Busy())
 end
 
 function Window:OnEvent(event, ...)
     self.developer:OnEvent(event, ...)
     self.placement:OnEvent(event, ...)
+    self.mover:OnEvent(event, ...)
 end
 
 function Window:Toggle()
@@ -393,7 +515,8 @@ function Window:Toggle()
 end
 
 function Window:StatePrefix()
-    return self.compact and "compact" or "window"
+    if not self.compact then return "window" end
+    return self.mode == "move" and "moveCompact" or "compact"
 end
 
 function Window:SavePosition()
@@ -427,5 +550,6 @@ function Window:SetHousingParent(parent)
     self.frame:SetFrameStrata("FULLSCREEN_DIALOG")
     self.frame:SetFrameLevel((parent.GetFrameLevel and parent:GetFrameLevel() or 0) + 90)
     self.developer:SetParent(parent)
+    self.mover:SetHousingParent(parent)
     self.frame:SetShown(shown)
 end

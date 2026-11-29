@@ -1,0 +1,215 @@
+local _, MHT = ...
+local Mover = {}
+Mover.__index = Mover
+MHT.Mover = Mover
+
+-- Moves the selected item by a set distance, or captures that distance from the player's own move.
+
+local SAVE_TIMEOUT = 10
+local SPEEDS = { x = "right", y = "forward", z = "up" }
+local BACK = " WoW put the item back where it was."
+Mover.CAPTURING = "Capturing. Press Stop capture when the item is in place."
+Mover.CAPTURE_RULE = "Use your movement keys, not the mouse, and keep the camera still."
+
+local function round(value)
+    return math.floor(value * 1000 + 0.5) / 1000
+end
+
+function Mover.New(api, shift, notify)
+    local self = setmetatable({ api = api, shift = shift, notify = notify, motion = MHT.Motion.New(api),
+        state = "idle", clicked = false, seen = 0 }, Mover)
+    self.keys = MHT.KeyCapture.New(api, "Move", function(message) self:CaptureStopped(message) end)
+    return self
+end
+
+function Mover:Busy()
+    return self.state ~= "idle"
+end
+
+function Mover:Capturing()
+    return self.state == "capturing"
+end
+
+function Mover:IsZero()
+    local shift = self.shift
+    return shift.x == 0 and shift.y == 0 and shift.z == 0
+end
+
+function Mover:RemainingSeconds()
+    if self.state == "moving" then return self.motion:RemainingSeconds() end
+    return MHT.Motion.Seconds(MHT.Motion.Phases(self.shift, MHT.Motion.StandardProfile))
+end
+
+function Mover:Progress()
+    if self.state ~= "moving" or self.total <= 0 then return nil end
+    return math.max(0, 1 - self.motion:RemainingSeconds() / self.total)
+end
+
+function Mover:SetHousingParent(parent)
+    self.keys:SetHousingParent(parent)
+end
+
+function Mover:Advanced()
+    return self.api:Active() and self.api:Mode() == Enum.HouseEditorMode.ExpertDecor
+end
+
+function Mover:SelectedItem()
+    return self:Advanced() and self.api:Selected() or nil
+end
+
+function Mover:StillSelected(guid)
+    local selected = self:SelectedItem()
+    return selected and selected.decorGUID == guid
+end
+
+function Mover:Move()
+    if self:Busy() then return nil, "Wait for the current move to finish." end
+    if not self:Advanced() then return nil, "Switch to Advanced mode and select an item." end
+    local selected = self.api:Selected()
+    if self:IsZero() then return nil, "Set a distance first, or capture one." end
+    if not selected then return nil, "Select an item first." end
+    self.guid, self.handled = selected.decorGUID, selected.decorGUID
+    self.state = "moving"
+    self.total = self:RemainingSeconds()
+    self.motion:Shift(self.shift, self.guid, function() self:Save("Item moved.") end)
+    self.notify("Moving the item...")
+    return true
+end
+
+-- WoW drops an unfinished move, so the item goes back where it was.
+function Mover:Halt(message)
+    self.motion:Stop()
+    if self:StillSelected(self.guid) then pcall(self.api.Cancel, self.api) end
+    self.state = "idle"
+    self.notify(message .. BACK, true)
+end
+
+function Mover:Save(done)
+    self.state, self.age, self.done = "saving", 0, done
+    self.notify("Saving the item...")
+    self.api:Commit()
+end
+
+function Mover:Finish(message)
+    self.state, self.age, self.done = "idle", nil, nil
+    self.notify(message)
+end
+
+function Mover:Stop(message)
+    if self.state == "capturing" then
+        self.keys:Stop(message)
+    elseif self.state == "moving" then
+        self:Halt(message or "Move stopped.")
+    elseif self.state == "saving" then
+        self:Finish(message)
+    else
+        return false
+    end
+    return true
+end
+
+-- Capturing
+
+function Mover:StartCapture()
+    if self:Busy() then return nil, "Wait for the current move to finish." end
+    local started, reason = self.keys:Start()
+    if not started then return nil, reason end
+    self.state, self.guid, self.handled = "capturing", self.keys.guid, self.keys.guid
+    self.notify(Mover.CAPTURING, false, Mover.CAPTURE_RULE)
+    return true
+end
+
+function Mover:StopCapture()
+    if self.state == "capturing" then self.keys:Stop() end
+end
+
+function Mover:Captured()
+    local seconds = self.keys.recorder:Snapshot().seconds
+    local captured = {}
+    for axis, speed in pairs(SPEEDS) do captured[axis] = round(seconds[axis] * MHT.Motion.StandardProfile[speed]) end
+    return captured
+end
+
+-- The item is saved where the player left it, so it doesn't jump back when they click the next one.
+function Mover:CaptureStopped(reason)
+    if self.state ~= "capturing" then return end
+    local captured = self:Captured()
+    if captured.x == 0 and captured.y == 0 and captured.z == 0 then
+        self:Finish(reason or "Nothing was captured, so the distance didn't change.")
+        return
+    end
+    for axis, value in pairs(captured) do self.shift[axis] = value end
+    if self:StillSelected(self.guid) then
+        self:Save("Ready to move.")
+    else
+        self:Finish((reason and reason .. " " or "") .. "The distance was kept, but the item moved back.")
+    end
+end
+
+-- Move on select
+
+-- Only the player's own click counts: WoW sometimes reports a selection by itself, or for one frame.
+-- An item that was just moved or captured doesn't move again until another one is clicked.
+function Mover:WatchSelection()
+    if not self:Advanced() or self:IsZero() then
+        self.clicked = false
+        return
+    end
+    local selected = self.api:Selected()
+    local guid = selected and selected.decorGUID
+    local down = IsMouseButtonDown()
+    if down then self.clicked, self.seen = true, 0 end
+    if not guid or guid == self.handled then
+        self.seen = 0
+        return
+    end
+    if not down and self.clicked then
+        self.seen = self.seen + 1
+        if self.seen >= 2 then
+            self.clicked = false
+            local moved, reason = self:Move()
+            if not moved then self.notify(reason) end
+        end
+    end
+end
+
+-- Whatever is selected when move on select turns on stays where it is.
+function Mover:WatchFromHere()
+    local selected = self:Advanced() and self.api:Selected()
+    self.handled, self.clicked, self.seen = selected and selected.decorGUID, false, 0
+end
+
+function Mover:Update(elapsed, watch)
+    if self.state == "capturing" then
+        self.keys:Update(elapsed)
+    elseif self.state == "moving" then
+        local selected = self.api:Available() and self.api:Selected()
+        if selected and selected.decorGUID ~= self.guid then
+            self:Halt("Another item was selected before the move finished.")
+            return
+        end
+        local ok, reason = pcall(self.motion.Update, self.motion, elapsed)
+        if not ok then self:Halt(MHT.Util.ErrorText(reason)) end
+    elseif self.state == "saving" then
+        self.age = self.age + elapsed
+        if self.age > SAVE_TIMEOUT then self:Finish("The game didn't confirm the save.") end
+    elseif watch then
+        self:WatchSelection()
+    else
+        self.clicked = false
+    end
+end
+
+function Mover:OnEvent(event, ...)
+    self.keys:OnEvent(event)
+    if self.state == "saving" then
+        if event == "HOUSING_DECOR_PLACE_SUCCESS" then
+            local guid, _, isNew, isPreview = ...
+            if not isPreview and not isNew and (not guid or guid == self.guid) then self:Finish(self.done) end
+        elseif event == "HOUSING_DECOR_PLACE_FAILURE" then
+            self:Finish("WoW didn't save the item (" .. tostring((...)) .. ").")
+        end
+    elseif self.state == "moving" and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_LEAVING_WORLD") then
+        self:Halt("The move was interrupted.")
+    end
+end
