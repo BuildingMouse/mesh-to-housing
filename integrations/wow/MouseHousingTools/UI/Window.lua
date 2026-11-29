@@ -335,7 +335,9 @@ end
 function Window:MoveItem()
     if self:Locked() then return end
     self.settingsPanel:CommitEdits()
-    local moved, reason = self.mover:Move()
+    local mover = self.mover
+    local moved, reason
+    if mover:CanContinue() then moved, reason = mover:Continue() else moved, reason = mover:Move() end
     if not moved then self:SetStatus(reason) end
 end
 
@@ -389,6 +391,7 @@ function Window:MoveState()
     local mover = self.mover
     if mover:Capturing() then return MHT.Mover.CAPTURING end
     if not self.moveItemGUID then return "Click an item in Advanced mode." end
+    if mover:CanContinue() then return "Press Continue to finish the move." end
     if mover:IsZero() then return "Set a distance first." end
     if self.moveOnSelect then return "Click the next item." end
     return "Ready to move."
@@ -423,8 +426,8 @@ function Window:OnCameraUsed(kind)
 end
 
 function Window:OnCameraKeyBlocked(mode)
-    self.notices:Show(mode == "prepare" and "Camera keys and zoom are off while the copies are made."
-        or "Camera keys are off while the item moves.")
+    self.notices:Show(mode == "prepare" and "Camera keys and zoom are off while copies are made."
+        or "Camera keys are off while an item moves.")
 end
 
 function Window:WatchCamera()

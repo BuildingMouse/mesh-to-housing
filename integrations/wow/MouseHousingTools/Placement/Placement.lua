@@ -194,10 +194,10 @@ end
 function Placement:CameraUsed(kind)
     local watching = self:WatchingCamera()
     if watching == "prepare" then
-        self:Abort(kind == "character" and "Preparation stopped because your character moved."
-            or "Preparation stopped because the camera moved.")
+        self:Abort(kind == "character" and "Preparation stopped. Please don't move your character."
+            or "Preparation stopped. Please don't move the camera.")
     elseif watching == "move" and self:CheckBuildContext() then
-        self:Interrupt("The camera moved. Face your build direction again.")
+        self:Interrupt("Build paused. Please don't move the camera while an item moves.")
     else
         return nil
     end
