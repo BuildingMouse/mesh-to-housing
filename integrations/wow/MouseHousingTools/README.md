@@ -7,16 +7,27 @@ using only what the editor allows. On top of that it builds simple shapes
 (stairs, circles) and, later, any 3D model that mesh-to-housing represents as
 a set of decor items.
 
+The main window has four tabs:
+
+- **Shapes:** stairs and circles, built from copies of any decor item.
+- **Move:** moves placed items by the same distance, one after another.
+- **3D Sketch:** a point guide. It puts a copy of any item at each point of a
+  model, unturned. Only dev mode shows it.
+- **3D Sculpt:** builds a saved model from the decor item it was made for.
+
+A model comes from the library. Import codes, pasted into the tab, will bring
+models from the web platform. For now it's "Coming soon".
+
 ## Folders
 
 | Folder | What it holds | WoW-specific? |
 |---|---|---|
-| `Geometry/` | The plan definition (`Plan.lua`: which items go where, relative to the source item) and orientations as rotation matrices (`Rotation.lua`) | No |
+| `Geometry/` | The plan definition (`Plan.lua`: which items go where, relative to the source item), orientations as rotation matrices (`Rotation.lua`), and which edges the preview can see (`HiddenLines.lua`) | No |
 | `Shapes/` | Presets that produce plans. Each shape file (stairs, circle) registers itself with `Layout.lua`, which turns any shape's settings into a plan. Saved models are in `ModelLibrary.lua` (for now only the test sphere) | No |
 | `Items/` | What we know about decor items: logged and calibrated pivots, ring directions and sizes. `ItemProfiles.lua` defines a profile's fields and reads them; `ItemCatalog.lua` holds the logged profiles | Yes |
-| `Placement/` | How WoW gets an item to its place: editor calls (`Housing.lua`), turning a plan item into editor moves (`NativeEdit.lua`), timed key holds (`Motion.lua`), and the whole build (`Placement.lua`) | Yes |
-| `Dev/` | Calibration and test logic, including test figures in `Dev/Figures/`. | Yes |
-| `UI/` | Everything drawn on screen. Building blocks: `Theme.lua` (the look: colors, fonts, skins, icons, logo), `UI.lua` (widgets), `Preview.lua`. The main window: `Window.lua`, its settings column `SettingsPanel.lua` and `Footer.lua`. `UI/Tabs/` holds each tab's settings: Shapes, 3D Sketch and 3D Sculpt, with the shared `ModelPicker.lua`. `UI/Editor/` holds what goes into Blizzard's housing editor: the launcher button and `EditorChrome.lua`, which adjusts the editor's own UI. Dev tools open in their own window (`UI/Dev/DeveloperWindow.lua`) when `MHT.DEV_MODE` is on at the top of `Init.lua` | Yes |
+| `Placement/` | How WoW gets an item to its place: editor calls (`Housing.lua`), turning a plan item into editor moves (`Maneuver.lua`), timed key holds (`Motion.lua`), and the build session (`Placement.lua`) with its two steps, making the pile (`Preparation.lua`) and moving copies (`Assembly.lua`). The Move tab's work is in `Mover.lua`. `KeyCapture.lua` and `MovementCapture.lua` record the player's own move keys, for the Move tab and the dev tools | Yes |
+| `Dev/` | Calibration and test logic, including test figures in `Dev/Figures/`. `Dev/ItemProfiles.lua` lays saved calibration over the catalog in dev mode | Yes |
+| `UI/` | Everything drawn on screen. Building blocks: `Theme.lua` (the look: colors, fonts, skins, icons, logo), `UI.lua` (widgets), `Preview.lua` with the room sizes it can show (`Rooms.lua`). The main window: `Window.lua`, its settings column `SettingsPanel.lua` and `Footer.lua`. `UI/Tabs/` holds each tab's settings: Shapes, Move, 3D Sketch and 3D Sculpt, with the shared `ModelPicker.lua`. `UI/Editor/` holds what goes into Blizzard's housing editor: the launcher button and `EditorChrome.lua`, which adjusts the editor's own UI. Dev tools open in their own window (`UI/Dev/DeveloperWindow.lua`) in dev mode | Yes |
 
 ## What the housing editor allows
 
@@ -56,17 +67,24 @@ a fixed move from the pile.
 ### Making the pile
 
 The user hovers
-the source and keeps the cursor still. What happens next depends on the item:
+the source and keeps the cursor still. A copy lands wherever the cursor
+points, so if the cursor leaves that spot, copying waits until it's back and
+still again. What happens next depends on the item:
 
 - **The cursor stays on the source.** After a copy is placed, the cursor
   still hovers the source item. The addon keeps copying and placing, with no
   clicks, and every copy lands in the same spot.
 - **The cursor ends up on the new copy.** The next copy would land on top of
   this one, not in the same spot. So the addon switches to Advanced mode, the
-  user clicks the new copy, and the addon moves it aside by a fixed step. It then
-  switches back and places the next copy. If the cursor hasn't moved, that
-  copy lands in the original spot again, and the same step moves it exactly
-  onto the first copy. The pile forms beside the source.
+  user clicks the new copy, and the addon moves it aside by a fixed step. If the
+  copy still covers the cursor, the user clicks it again and it moves another
+  step. Once it's clear, the addon switches back and places the next copy. If
+  the cursor hasn't moved, that copy lands in the original spot again, and one
+  move by the same total distance puts it exactly onto the first copy. The pile
+  forms beside the source.
+
+A pile from an earlier build can be used again: with **Use existing pile**,
+the build skips this step and starts moving copies.
 
 ### Moving copies
 
@@ -74,6 +92,20 @@ Advanced-mode edits apply to the item the player selected. Switching modes or
 changing the selection also cancels an unfinished edit. So the user clicks each copy
 once, after the mode switch, and the addon finishes it before the user clicks
 the next.
+
+A build can pause after the current item. If something interrupts an item, the build pauses and keeps its progress. The user can then resume that item or skip it. Progress is saved, so a build also carries on after `/reload`.
+
+## Moving items by a set distance
+
+The Move tab shifts items that are already placed. It moves the selected item
+the way a build moves a copy: it holds the editor's move keys for
+distance ÷ speed, then saves.
+
+- **Capture** takes the distance from one move the player makes with their
+  move keys. Mouse drags aren't counted.
+- **Move on select** moves each item the player clicks. As with the pile, only
+  a real click counts, and an item that was just moved doesn't move again
+  until another one is clicked.
 
 ## The pipeline
 
@@ -84,9 +116,12 @@ shape settings ──> plan (list of items: position, rotation, scale)
 source item ──> item data (pivots, ring directions, size)
                      │   Items/
                      ▼
-for each plan item:  NativeEdit: editor commands (move, resize, turn X/Y/Z)
+                     Preparation: the pile of copies
+                     │   Placement/
+                     ▼
+for each plan item:  Maneuver: editor commands (move, resize, turn X/Y/Z)
                      Motion: hold actions for the right times
-                     Placement: pile, click, move, save, next
+                     Assembly: click, move, save, next
                          Placement/
 ```
 
@@ -102,7 +137,7 @@ copy. Turning a real item into that orientation isn't simple:
 - **For some items the axes don't meet in one point.** They are still perpendicular to each
   other, but each ring turns around its own pivot, and resizing has its own
   pivot too. So every turn also moves the item, and turning alone can carry an
-  item away from where it was. `NativeEdit.lua` works out that drift and adds
+  item away from where it was. `Maneuver.lua` works out that drift and adds
   the opposite shift to the move, so the item ends up where the plan says.
 - **None of this is in the API.** The game reports neither the pivots nor the
   item's pose after an edit. Pivots, ring directions and sizes have to be
@@ -112,7 +147,9 @@ copy. Turning a real item into that orientation isn't simple:
 
 The dev tools measure items in game. Players never use them: each item is
 calibrated once and its values are logged in `Items/ItemCatalog.lua`, so players
-build without measuring anything. Saved calibration replaces logged values.
+build without measuring anything. In dev mode, saved calibration replaces
+logged values, so a new item can be tested before its values go into the
+catalog.
 
 **Movement capture** turns hand movement into numbers. While the user aligns a copy
 with the movement keys, it records which keys they hold and for how long. The
@@ -170,7 +207,8 @@ first:
   moves each marker there. In game, the markers should sit on the turned
   tile's corners.
 - **Figure tests:** full builds that use several rings at once, as an
-  end-to-end check of a calibrated item. They live in `Dev/Figures/`:
+  end-to-end check of a calibrated item. The cube and the tilted circle live
+  in `Dev/Figures/`, and the sphere uses the solid in `Shapes/`:
   - Cube: 6 square tiles; each face needs at most one ring.
   - Sphere: 30 square tiles, a rhombicosidodecahedron with triangular and
     pentagonal openings.
