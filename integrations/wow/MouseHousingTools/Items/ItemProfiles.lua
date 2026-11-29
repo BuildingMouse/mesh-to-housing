@@ -3,7 +3,7 @@ local ItemProfiles = {}
 MHT.ItemProfiles = ItemProfiles
 local finite = MHT.Util.Finite
 
--- What placement knows about a decor item, from ItemCatalog.lua.
+-- Profiles combine generated geometry with building block measurements.
 -- What isn't logged is assumed: all rotation axes and the resize pivot meet
 -- at the item's center, the rings turn as RotationAxes.DEFAULT, and the
 -- dimensions are unknown.
@@ -81,4 +81,32 @@ function ItemProfiles.Outline(profile)
     end
     faces[#faces + 1], faces[#faces + 2] = bottom, top
     return vertices, edges, faces
+end
+
+function ItemProfiles.Outlines(profile)
+    local d = profile and profile.dimensions
+    if not d then return {} end
+    if not profile.geometry then
+        local vertices, edges, faces = ItemProfiles.Outline(profile)
+        return { { vertices = vertices, edges = edges, faces = faces } }
+    end
+    local outlines = {}
+    for _, part in ipairs(profile.geometry.parts) do
+        local vertices, edges, seen = {}, {}, {}
+        for _, p in ipairs(part.vertices) do
+            vertices[#vertices + 1] = { x = p[1] * d[1], y = p[2] * d[2], z = p[3] * d[3] }
+        end
+        for _, face in ipairs(part.faces) do
+            for i, a in ipairs(face) do
+                local b = face[i % #face + 1]
+                local key = math.min(a, b) .. ":" .. math.max(a, b)
+                if not seen[key] then
+                    edges[#edges + 1] = { a, b }
+                    seen[key] = true
+                end
+            end
+        end
+        outlines[#outlines + 1] = { vertices = vertices, edges = edges, faces = part.faces }
+    end
+    return outlines
 end

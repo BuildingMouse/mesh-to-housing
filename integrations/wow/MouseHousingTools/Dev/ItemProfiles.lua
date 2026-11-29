@@ -2,8 +2,7 @@ local _, MHT = ...
 local ItemProfiles = MHT.ItemProfiles
 local finite, copy = MHT.Util.Finite, MHT.Util.Copy
 
--- Saved calibration stands in for the catalog in dev mode, so builds and
--- tests use it before its values are copied into ItemCatalog.lua.
+-- Dev mode uses saved measurements until they are copied to BuildingBlocks.lua.
 
 local RINGS = { "x", "y", "z" }
 local logged = {}

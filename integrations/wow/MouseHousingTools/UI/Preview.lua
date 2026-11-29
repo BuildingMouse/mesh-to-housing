@@ -44,10 +44,9 @@ local ITEM_LOOKS = {
     waiting = { color = "preview", thickness = 1, opacity = 0.55, seams = SEAM_OPACITY, dot = 5 },
 }
 
--- The item's outline from Items; placements of other items use their logged shape.
-local function outline(plan, item)
-    local logged = item.item and MHT.ItemProfiles.Logged(item.item) or {}
-    return MHT.ItemProfiles.Outline({ dimensions = MHT.Plan.Box(plan, item), shape = logged.shape })
+local function outlines(plan, item)
+    local logged = MHT.ItemProfiles.Logged(item.item or plan.decorID or plan.requires)
+    return MHT.ItemProfiles.Outlines({ dimensions = MHT.Plan.Box(plan, item), shape = logged.shape, geometry = logged.geometry })
 end
 
 -- The room stands with the pile at the middle of its front wall, just far enough in for the forward arrow.
@@ -184,6 +183,7 @@ end
 
 function Preview:SetPlan(plan, points, view)
     local changed = view ~= self.view
+    if (plan and plan.decorID) ~= (self.plan and self.plan.decorID) then self.framing = nil end
     self.plan, self.pointMode, self.view = plan, points, view
     if changed then self:ResetView() else self:Draw() end
 end
@@ -255,25 +255,31 @@ function Preview:Paint()
             world.low[a], world.high[a] = math.min(world.low[a], vertex[a]), math.max(world.high[a], vertex[a])
         end
     end
-    local shapes, floor = {}, nil
+    local shapes, floor, cached = {}, nil, {}
     for _, item in ipairs(items) do
         local center = { item.x, item.y, item.z }
-        local drawn = { center = project(center), source = item == source, look = looks[item], scale = item.scale }
-        include(center, drawn.center, drawn.source)
-        if not pointMode then
-            local vertices, edges, faces = outline(plan, item)
-            drawn.edges, drawn.faces = edges, faces
-            for _, vertex in ipairs(vertices or {}) do
-                local offset = MHT.Rotation.Apply(item.rotation,
-                    { x = vertex.x * item.scale, y = vertex.y * item.scale, z = vertex.z * item.scale })
-                local point = { item.x + offset.x, item.y + offset.y, item.z + offset.z }
-                local p = project(point)
-                drawn[#drawn + 1] = p
-                include(point, p, drawn.source)
-                if item == source then floor = math.min(floor or math.huge, point[3]) end
+        local projected = project(center)
+        include(center, projected, item == source)
+        if pointMode then
+            shapes[#shapes + 1] = { center = projected, source = item == source, look = looks[item], scale = item.scale }
+        else
+            local key = item.item or false
+            if not cached[key] then cached[key] = outlines(plan, item) end
+            for _, part in ipairs(cached[key]) do
+                local drawn = { center = projected, source = item == source, look = looks[item], scale = item.scale,
+                    edges = part.edges, faces = part.faces }
+                for _, vertex in ipairs(part.vertices) do
+                    local offset = MHT.Rotation.Apply(item.rotation,
+                        { x = vertex.x * item.scale, y = vertex.y * item.scale, z = vertex.z * item.scale })
+                    local point = { item.x + offset.x, item.y + offset.y, item.z + offset.z }
+                    local p = project(point)
+                    drawn[#drawn + 1] = p
+                    include(point, p, drawn.source)
+                    if item == source then floor = math.min(floor or math.huge, point[3]) end
+                end
+                shapes[#shapes + 1] = drawn
             end
         end
-        shapes[#shapes + 1] = drawn
     end
 
     local framing = not self.compact and self.framing
