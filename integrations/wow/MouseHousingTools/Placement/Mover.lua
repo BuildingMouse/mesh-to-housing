@@ -8,6 +8,7 @@ MHT.Mover = Mover
 local SAVE_TIMEOUT = 10
 local SPEEDS = { x = "right", y = "forward", z = "up" }
 local BACK = " WoW put the item back where it was."
+local DONT = { camera = "Please don't move the camera", shift = "Please don't hold Shift" }
 Mover.CAPTURING = "Capturing. Press Stop capture when the item is in place."
 Mover.CAPTURE_RULE = "Use your movement keys, not the mouse, and keep the camera still."
 
@@ -15,9 +16,9 @@ local function round(value)
     return math.floor(value * 1000 + 0.5) / 1000
 end
 
-function Mover.New(api, shift, notify)
+function Mover.New(api, shift, notify, camera)
     local self = setmetatable({ api = api, shift = shift, notify = notify, motion = MHT.Motion.New(api),
-        state = "idle", clicked = false, seen = 0 }, Mover)
+        camera = camera, state = "idle", clicked = false, seen = 0 }, Mover)
     self.keys = MHT.KeyCapture.New(api, "Move", function(message) self:CaptureStopped(message) end)
     return self
 end
@@ -68,7 +69,7 @@ function Mover:Move()
     local selected = self.api:Selected()
     if self:IsZero() then return nil, "Set a distance first, or capture one." end
     if not selected then return nil, "Select an item first." end
-    self.guid, self.handled = selected.decorGUID, selected.decorGUID
+    self.guid, self.handled, self.resume = selected.decorGUID, selected.decorGUID, nil
     self.state = "moving"
     self.total = self:RemainingSeconds()
     self.motion:Shift(self.shift, self.guid, function() self:Save("Item moved.") end)
@@ -77,11 +78,13 @@ function Mover:Move()
 end
 
 -- WoW drops an unfinished move, so the item goes back where it was.
-function Mover:Halt(message)
+function Mover:Halt(message, plain)
     self.motion:Stop()
     if self:StillSelected(self.guid) then pcall(self.api.Cancel, self.api) end
     self.state = "idle"
-    self.notify(message .. BACK, true)
+    if not plain then message = message .. BACK end
+    self.notify(message, true)
+    return message
 end
 
 function Mover:Save(done)
@@ -91,8 +94,26 @@ function Mover:Save(done)
 end
 
 function Mover:Finish(message)
-    self.state, self.age, self.done = "idle", nil, nil
+    self.state, self.age, self.done, self.pendingResume = "idle", nil, nil, nil
     self.notify(message)
+end
+
+-- A move stopped by the camera keeps the part already made, so it can be finished later.
+function Mover:CanContinue()
+    local selected = not self:Busy() and self.resume and self:SelectedItem()
+    return selected and selected.decorGUID == self.resume.guid or false
+end
+
+function Mover:Continue()
+    if self:Busy() then return nil, "Wait for the current move to finish." end
+    if not self:CanContinue() then return nil, "Select the item that stopped first." end
+    local checkpoint = self.resume.checkpoint
+    self.guid, self.handled, self.resume = self.resume.guid, self.resume.guid, nil
+    self.state = "moving"
+    self.total = MHT.Motion.Seconds(checkpoint)
+    self.motion:Resume(checkpoint, self.guid, function() self:Save("Item moved.") end)
+    self.notify("Moving the item...")
+    return true
 end
 
 function Mover:Stop(message)
@@ -112,9 +133,11 @@ end
 
 function Mover:StartCapture()
     if self:Busy() then return nil, "Wait for the current move to finish." end
+    -- The camera keys are taken over first, because a capture stops when key bindings change.
+    self.camera:Update("capture")
     local started, reason = self.keys:Start()
     if not started then return nil, reason end
-    self.state, self.guid, self.handled = "capturing", self.keys.guid, self.keys.guid
+    self.state, self.guid, self.handled, self.resume = "capturing", self.keys.guid, self.keys.guid, nil
     self.notify(Mover.CAPTURING, false, Mover.CAPTURE_RULE)
     return true
 end
@@ -132,7 +155,7 @@ end
 
 -- The item is saved where the player left it, so it doesn't jump back when they click the next one.
 function Mover:CaptureStopped(reason)
-    if self.state ~= "capturing" then return end
+    if self.state ~= "capturing" or self.cameraMoved then return end
     local captured = self:Captured()
     if captured.x == 0 and captured.y == 0 and captured.z == 0 then
         self:Finish(reason or "Nothing was captured, so the distance didn't change.")
@@ -143,6 +166,35 @@ function Mover:CaptureStopped(reason)
         self:Save("Ready to move.")
     else
         self:Finish((reason and reason .. " " or "") .. "The distance was kept, but the item moved back.")
+    end
+end
+
+-- The camera
+
+-- A capture only holds for the camera angle it was made at, like the moves made from it.
+function Mover:WatchingCamera()
+    if self.state == "capturing" then return "capture" end
+    if self.state == "moving" and self.motion:IsTranslating() then return "move" end
+    if self.state == "moving" or self.state == "saving" then return "keys" end
+end
+
+-- A capture spoilt by the camera keeps the old distance and puts the item back. A move is saved
+-- where it stopped instead, because WoW keeps it there.
+function Mover:CameraUsed(kind)
+    local dont = DONT[kind] or DONT.camera
+    if self.state == "capturing" then
+        self.cameraMoved = true
+        self.keys:Stop()
+        self.cameraMoved = nil
+        return self:Halt("Capture stopped. " .. dont .. " while capturing.", true)
+    elseif self.state == "moving" then
+        local message = "Move stopped. " .. dont .. " while an item moves. Press Continue to finish it."
+        self.pendingResume = { guid = self.guid, checkpoint = self.motion:Checkpoint() }
+        self.motion:Stop()
+        self.notify(message, true)
+        self.state, self.age, self.done = "saving", 0, message
+        self.api:Commit()
+        return message
     end
 end
 
@@ -205,7 +257,10 @@ function Mover:OnEvent(event, ...)
     if self.state == "saving" then
         if event == "HOUSING_DECOR_PLACE_SUCCESS" then
             local guid, _, isNew, isPreview = ...
-            if not isPreview and not isNew and (not guid or guid == self.guid) then self:Finish(self.done) end
+            if not isPreview and not isNew and (not guid or guid == self.guid) then
+                self.resume = self.pendingResume
+                self:Finish(self.done)
+            end
         elseif event == "HOUSING_DECOR_PLACE_FAILURE" then
             self:Finish("WoW didn't save the item (" .. tostring((...)) .. ").")
         end

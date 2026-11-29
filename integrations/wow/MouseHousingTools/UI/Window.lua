@@ -37,9 +37,12 @@ function Window.New(settings, uiState)
     self.placement = MHT.Placement.New(MHT.Housing, function(message, completed, total)
         self:OnPlacementMessage(message, completed, total)
     end)
+    self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end,
+        function(mode, keys) self:OnKeyBlocked(mode, keys) end)
+    self.notices = MHT.Notices.New()
     self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
         self:OnMoveMessage(message, halted, rule)
-    end)
+    end, self.camera)
     self:CreateFrame()
     self.developer = MHT.DeveloperWindow.New(self)
     self.settingsPanel = MHT.SettingsPanel.New(self, self.frame)
@@ -230,7 +233,12 @@ function Window:RestoreBuild()
     local saved = self.uiState.buildProgress
     if not saved then return end
     if self.tabs[saved.mode] then self:SelectMode(saved.mode) end
-    if not self.placement:RestoreBuild(saved.placement) then self.uiState.buildProgress = nil end
+    -- The player has seen the camera rule for this build already.
+    self.notices.ruleStage = "building"
+    if not self.placement:RestoreBuild(saved.placement) then
+        self.notices.ruleStage = nil
+        self.uiState.buildProgress = nil
+    end
 end
 
 function Window:SaveBuildProgress()
@@ -327,7 +335,9 @@ end
 function Window:MoveItem()
     if self:Locked() then return end
     self.settingsPanel:CommitEdits()
-    local moved, reason = self.mover:Move()
+    local mover = self.mover
+    local moved, reason
+    if mover:CanContinue() then moved, reason = mover:Continue() else moved, reason = mover:Move() end
     if not moved then self:SetStatus(reason) end
 end
 
@@ -381,6 +391,7 @@ function Window:MoveState()
     local mover = self.mover
     if mover:Capturing() then return MHT.Mover.CAPTURING end
     if not self.moveItemGUID then return "Click an item in Advanced mode." end
+    if mover:CanContinue() then return "Press Continue to finish the move." end
     if mover:IsZero() then return "Set a distance first." end
     if self.moveOnSelect then return "Click the next item." end
     return "Ready to move."
@@ -403,6 +414,34 @@ function Window:OnMoveMessage(message, halted, rule)
     if message then self:SetStatus(message) end
 end
 
+-- The camera
+
+-- A stopped build keeps its message up until it resumes. The window opens, in case it was closed.
+function Window:OnCameraUsed(kind)
+    local placement = self.placement
+    local message = placement:CameraUsed(kind) or self.mover:CameraUsed(kind)
+    if not message then return end
+    self.notices:Show(message, placement:Paused() and function() return placement:Paused() end or nil)
+    if not self.frame:IsShown() then self:Toggle() end
+end
+
+function Window:OnKeyBlocked(mode, keys)
+    local preparing = mode == "prepare"
+    if keys == "editor" then
+        self.notices:Show(preparing and "Editor keys are off while copies are made."
+            or mode == "capture" and "Editor keys are off while capturing." or "Editor keys are off while an item moves.")
+    else
+        self.notices:Show(preparing and "Camera keys and zoom are off while copies are made."
+            or mode == "capture" and "Camera keys are off while capturing." or "Camera keys are off while an item moves.")
+    end
+end
+
+function Window:WatchCamera()
+    local placement, mover = self.placement, self.mover
+    local guid = placement.activeGUID or mover:Busy() and mover.guid or nil
+    self.camera:Update(placement:WatchingCamera() or mover:WatchingCamera(), guid)
+end
+
 function Window:SkipItem()
     local ok, skipped, reason = pcall(self.placement.Skip, self.placement)
     if not ok then self.placement:Abort(MHT.Util.ErrorText(skipped))
@@ -414,6 +453,7 @@ function Window:SetStatus(message)
 end
 
 function Window:OnPlacementMessage(message, completed, total)
+    self.notices:ShowCameraRule(self.placement.stage)
     self:SaveBuildProgress()
     self:FitToBuild()
     self:SetStatus(message)
@@ -487,6 +527,10 @@ function Window:UpdateControls()
 end
 
 function Window:Update(elapsed)
+    self:WatchCamera()
+    self.notices:Update(elapsed)
+    local placement = self.placement
+    self.notices:ShowCursorSpot(placement.cursorAway and placement.cursor, placement.returnHold ~= nil)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())
@@ -551,5 +595,7 @@ function Window:SetHousingParent(parent)
     self.frame:SetFrameLevel((parent.GetFrameLevel and parent:GetFrameLevel() or 0) + 90)
     self.developer:SetParent(parent)
     self.mover:SetHousingParent(parent)
+    self.camera:SetHousingParent(parent)
+    self.notices:SetParent(parent)
     self.frame:SetShown(shown)
 end

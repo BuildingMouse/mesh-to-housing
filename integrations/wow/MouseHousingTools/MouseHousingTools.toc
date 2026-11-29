@@ -30,6 +30,7 @@ Placement\Assembly.lua
 Placement\MovementCapture.lua
 Placement\KeyCapture.lua
 Placement\Mover.lua
+Placement\CameraWatch.lua
 Dev\Figures\Cube.lua
 Dev\Figures\TiltedCircle.lua
 Dev\Housing.lua
@@ -42,6 +43,7 @@ Dev\RotationCalibration.lua
 Dev\CornerTest.lua
 Dev\Calibration.lua
 Dev\ResizeCalibration.lua
+Dev\InputLog.lua
 UI\Theme.lua
 UI\UI.lua
 UI\Rooms.lua
@@ -53,6 +55,7 @@ UI\Tabs\SculptPanel.lua
 UI\Tabs\MovePanel.lua
 UI\SettingsPanel.lua
 UI\Footer.lua
+UI\Notices.lua
 UI\Window.lua
 UI\Editor\EditorChrome.lua
 UI\Editor\EditorControls.lua

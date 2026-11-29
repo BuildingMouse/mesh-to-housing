@@ -184,8 +184,9 @@ end
 function Footer:UpdateMove(mover, busyElsewhere, onSelect, selected)
     local moving, idle = mover.state == "moving", not busyElsewhere and not mover:Busy()
     local waiting = onSelect and idle
-    self.move:SetEnabled(idle and not waiting and selected and not mover:IsZero())
-    self.move:SetText(moving and "Moving…" or mover.state == "saving" and "Saving…"
+    local resumable = not busyElsewhere and mover:CanContinue()
+    self.move:SetEnabled(resumable or idle and not waiting and selected and not mover:IsZero())
+    self.move:SetText(moving and "Moving…" or mover.state == "saving" and "Saving…" or resumable and "Continue"
         or waiting and "Click an item" or "Move item")
     self.moveStop:SetShown(moving)
     self.onSelect:SetShown(not moving)

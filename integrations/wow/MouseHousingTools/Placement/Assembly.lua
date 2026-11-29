@@ -92,7 +92,7 @@ function Placement:SendSave(item, message)
     end
 end
 
-function Placement:Build(skipping)
+function Placement:Build()
     if not self:Ready() and not self:Paused() then return nil, "Prepare items or use an existing pile first." end
     if not self.api:Active() then return nil, "Open the housing editor first." end
     local item = self:Current()
@@ -105,10 +105,6 @@ function Placement:Build(skipping)
         self:SendSave(item, "Saving the item...")
         return true
     end
-    -- After a skip or an interruption, the item to click may still be selected.
-    if not skipping and item.state == "waiting" and self.api:IsSelected() then
-        return nil, "Finish editing the selected item first."
-    end
     self.stage, self.pauseRequested = "building", false
     self.saved = self.api:SaveSettings()
     self.api:UsePlacementSettings()
@@ -120,8 +116,17 @@ function Placement:BeginSelectionPhase()
     self.cursor = nil
     self.hoverGUID = nil
     self.lastRejectedGUID = nil
+    -- An item stopped partway may still be selected, and then it carries on by itself.
+    if self:Current().state == "waiting" then self:IgnoreSelected() end
     self:SetState("expert", "Switching to Advanced mode...")
     self.api:Switch("ExpertDecor")
+end
+
+-- WoW keeps an item selected after it's saved, skipped or interrupted. That item waits for a
+-- fresh click instead of being taken as the next copy or called finished.
+function Placement:IgnoreSelected()
+    local selected = self.api:Selected()
+    self.staleGUID = selected and selected.decorGUID or nil
 end
 
 function Placement:SelectMessage()
@@ -209,6 +214,7 @@ function Placement:CopyMoved(guid, isNew)
     elseif self.pauseRequested then
         self:PauseNow()
     else
+        self:IgnoreSelected()
         self:SetState("select", self:SelectMessage())
     end
 end
@@ -238,10 +244,11 @@ function Placement:PauseNow(message)
     self:SetState("paused", message or item and prompt(item))
 end
 
+-- A save that WoW never confirms would otherwise leave the build stuck, so it can be skipped too.
 function Placement:CanSkip()
     local item = self:Current()
     return self:Paused() and item ~= nil
-        and (item.state == "stopped" or item.state == "unsaved" or item.state == "undone")
+        and (item.state == "stopped" or item.state == "unsaved" or item.state == "undone" or item.state == "saving")
 end
 
 function Placement:Skip()
@@ -252,7 +259,7 @@ function Placement:Skip()
         self:End(self:CompleteMessage())
         return true
     end
-    return self:Build(true)
+    return self:Build()
 end
 
 -- Interruptions
@@ -446,7 +453,8 @@ end }
 State.select = { waits = true, update = function(self)
     if not inAdvancedMode(self) then return end
     local selected = self.api:Selected()
-    if selected then self:HandleSelectedCopy(selected) end
+    if self.staleGUID and (not selected or selected.decorGUID ~= self.staleGUID) then self.staleGUID = nil end
+    if selected and not self.staleGUID then self:HandleSelectedCopy(selected) end
 end }
 
 State.moving = { waits = true, watch = Placement.CheckBuildContext, saved = Placement.EditConfirmed,

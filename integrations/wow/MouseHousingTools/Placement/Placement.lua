@@ -83,8 +83,9 @@ function Placement:Start(plan, stage)
     if not self.api:Active() then
         return nil, "Open the housing editor first."
     end
-    if self.api:IsSelected() then
-        return nil, "Finish editing the selected item first."
+    -- A copy goes wherever the cursor points, and a selected item would get in the way.
+    if stage == "preparing" and self.api:IsSelected() then
+        return nil, "Click an empty spot to deselect the item first."
     end
     if not MHT.Plan.SingleItem(plan) then
         return nil, "This plan uses more than one item; building supports one item for now."
@@ -97,7 +98,7 @@ function Placement:Start(plan, stage)
     self.pauseRequested = false
     self.source, self.itemTimesFor = nil, nil
     self.modeRequest = nil
-    self.activeGUID, self.lastRejectedGUID = nil, nil
+    self.activeGUID, self.lastRejectedGUID, self.staleGUID = nil, nil, nil
     self:ResetPreparation()
 
     self.saved = self.api:SaveSettings()
@@ -182,6 +183,29 @@ function Placement:End(message)
     self.stage = nil
 
     self:SetState("idle", message)
+end
+
+-- While preparing, any camera move changes the spot under the cursor. While building, only
+-- moving an item follows the camera, but the editor keys stay off for the whole item.
+function Placement:WatchingCamera()
+    if self.stage == "preparing" and self.cursor and self:Busy() then return "prepare" end
+    if self.stage ~= "building" then return nil end
+    if self.state == "moving" and self.motion:IsTranslating() then return "move" end
+    if self.state == "moving" or self.state == "committing" then return "keys" end
+end
+
+function Placement:CameraUsed(kind)
+    local watching = self:WatchingCamera()
+    if watching == "prepare" then
+        self:Abort(kind == "character" and "Preparation stopped. Please don't move your character."
+            or "Preparation stopped. Please don't move the camera.")
+    elseif watching == "move" and self:CheckBuildContext() then
+        self:Interrupt(kind == "shift" and "Build paused. Please don't hold Shift while an item moves."
+            or "Build paused. Please don't move the camera while an item moves.")
+    else
+        return nil
+    end
+    return self.status
 end
 
 -- Switches once and waits; asks again if the player leaves the mode later.

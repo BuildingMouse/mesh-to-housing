@@ -132,6 +132,10 @@ function Motion:RemainingSeconds()
     return current + Motion.Seconds(self.queue)
 end
 
+function Motion:IsTranslating()
+    return self.submode == "Translate" and next(self.active) ~= nil
+end
+
 function Motion:PreparingPhase()
     return self.phase ~= nil and not self.phase.started
 end
