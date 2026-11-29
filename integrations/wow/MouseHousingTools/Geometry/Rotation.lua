@@ -21,6 +21,13 @@ function Rotation.FromAxes(right, forward, up)
     return { { right.x, forward.x, up.x }, { right.y, forward.y, up.y }, { right.z, forward.z, up.z } }
 end
 
+-- The turn that points the item's front and top along two perpendicular directions.
+function Rotation.Facing(forward, up)
+    local right = { x = forward.y * up.z - forward.z * up.y, y = forward.z * up.x - forward.x * up.z,
+        z = forward.x * up.y - forward.y * up.x }
+    return Rotation.FromAxes(right, forward, up)
+end
+
 -- a * b: turn by b first, then by a.
 function Rotation.Multiply(a, b)
     local result = {}

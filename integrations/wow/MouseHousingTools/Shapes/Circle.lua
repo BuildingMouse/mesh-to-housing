@@ -3,16 +3,16 @@ local Circle = { id = "circle", name = "Circle" }
 MHT.Circle = Circle
 local Layout, Plan, Rotation = MHT.Layout, MHT.Plan, MHT.Rotation
 
--- A flat or standing ring, or part of one.
+-- A flat or standing ring, or part of one when the angle is under 360°.
 
-Circle.Defaults = { radius = 3, orientation = "horizontal", partial = false, arc = 180 }
+Circle.Defaults = { radius = 3, orientation = "horizontal", arc = 360 }
 
 Circle.Ranges = { radius = { 0.05, 100 }, arc = { 1, 360 } }
 
 Circle.Choices = { orientation = { horizontal = true, vertical = true } }
 
 function Circle.Placements(values)
-    local partial = values.partial and values.arc < 360
+    local partial = values.arc < 360
     local step = math.rad(partial and values.arc or 360) / values.count
     local radius, placements = values.radius, {}
     local vertical = values.orientation == "vertical"

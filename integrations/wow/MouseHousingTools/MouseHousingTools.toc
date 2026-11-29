@@ -11,7 +11,11 @@ Geometry\Plan.lua
 Geometry\HiddenLines.lua
 Shapes\Layout.lua
 Shapes\Stairs.lua
+Shapes\Arch.lua
 Shapes\Circle.lua
+Shapes\Dome.lua
+Shapes\Cone.lua
+Shapes\Tree.lua
 Shapes\Rhombicosidodecahedron.lua
 Shapes\ModelLibrary.lua
 Items\ItemProfiles.lua

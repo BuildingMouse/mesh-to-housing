@@ -14,4 +14,9 @@ MHT.ItemCatalog = {
         resizePivot = { x = -1, y = -1, z = -0.2 },
         rotationAxes = { x = { axis = "y", sign = -1 }, y = { axis = "x", sign = 1 }, z = { axis = "z", sign = 1 } },
     },
+    -- Size from the exported game model, which matches the tile above. Not measured in game yet.
+    [23559] = {
+        name = "Short Square Wooden Column",
+        dimensions = { 0.8, 0.8, 1.8 },
+    },
 }
