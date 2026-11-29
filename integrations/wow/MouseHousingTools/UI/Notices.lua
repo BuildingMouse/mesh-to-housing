@@ -3,11 +3,11 @@ local Notices = {}
 Notices.__index = Notices
 MHT.Notices = Notices
 
--- A message across the top of the screen, for things the player shouldn't miss.
+-- A message across the top of the screen, for things the player shouldn't miss, and a cross
+-- that marks where the cursor has to go back to while copies are made.
 
 local SHOW_SECONDS = 10
-local CAMERA_RULE = "Moves follow your camera. Face the same way for the whole build, and leave the camera "
-    .. "alone while an item moves. You can look around between items, but turn back before the next click."
+local CAMERA_RULE = "Don't move the camera while building, and face the same way each time you click an item."
 
 function Notices.New()
     local UI = MHT.UI
@@ -19,6 +19,12 @@ function Notices.New()
     self.text:SetTextColor(unpack(MHT.Theme.Colors.gold))
     banner:Hide()
     self.banner = banner
+    local marker = CreateFrame("Frame", nil, UIParent)
+    marker:SetSize(24, 24)
+    marker:EnableMouse(false)
+    marker.icon = MHT.Theme.Icon(marker, "close", 18)
+    marker:Hide()
+    self.marker = marker
     self:SetParent(UIParent)
     return self
 end
@@ -48,7 +54,24 @@ function Notices:Update(elapsed)
     if self.left <= 0 then self.banner:Hide() end
 end
 
+-- The cross turns green once the cursor is back, while the player holds it still.
+function Notices:ShowCursorSpot(spot, holding)
+    local marker = self.marker
+    if not spot then
+        marker:Hide()
+        return
+    end
+    -- The cursor spot is in screen pixels. UIParent covers the screen even while the editor hides it.
+    local scale = marker:GetEffectiveScale()
+    marker:ClearAllPoints()
+    marker:SetPoint("CENTER", UIParent, "BOTTOMLEFT", spot.x / scale, spot.y / scale)
+    marker.icon:SetVertexColor(unpack(MHT.Theme.Colors[holding and "ready" or "gold"]))
+    marker:Show()
+end
+
 function Notices:SetParent(parent)
+    self.marker:SetParent(parent)
+    self.marker:SetFrameStrata("TOOLTIP")
     local banner = self.banner
     banner:SetParent(parent)
     banner:SetFrameStrata("FULLSCREEN_DIALOG")

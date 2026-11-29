@@ -520,6 +520,8 @@ end
 function Window:Update(elapsed)
     self:WatchCamera()
     self.notices:Update(elapsed)
+    local placement = self.placement
+    self.notices:ShowCursorSpot(placement.cursorAway and placement.cursor, placement.returnHold ~= nil)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())

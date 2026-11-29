@@ -238,21 +238,26 @@ function Placement:PauseNow(message)
     self:SetState("paused", message or item and prompt(item))
 end
 
+-- A save that WoW never confirms would otherwise leave the build stuck, so it can be skipped too.
 function Placement:CanSkip()
     local item = self:Current()
     return self:Paused() and item ~= nil
-        and (item.state == "stopped" or item.state == "unsaved" or item.state == "undone")
+        and (item.state == "stopped" or item.state == "unsaved" or item.state == "undone" or item.state == "saving")
 end
 
 function Placement:Skip()
     if not self:CanSkip() then return nil, "Only an interrupted item can be skipped." end
     local item = self:Current()
-    setItem(item, "skipped", { guid = item.guid })
+    local guid = item.guid
+    setItem(item, "skipped", { guid = guid })
     if not self:Current() then
         self:End(self:CompleteMessage())
         return true
     end
-    return self:Build(true)
+    local ok, reason = self:Build(true)
+    -- The skipped item is often still selected. Don't call it finished, just wait for the next click.
+    self.lastRejectedGUID = guid
+    return ok, reason
 end
 
 -- Interruptions
