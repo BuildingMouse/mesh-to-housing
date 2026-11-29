@@ -5,7 +5,7 @@ MHT.Window = Window
 
 -- The main window.
 
-local MODES = { { "shapes", "Shapes" }, { "sketch", "3D Sketch" }, { "sculpt", "3D Sculpt" } }
+local MODES = { { "shapes", "Shapes" }, { "sketch", "3D Sketch", dev = true }, { "sculpt", "3D Sculpt" } }
 -- Default and smallest sizes. The full and the small window keep their saved state under these prefixes.
 local SIZES = {
     window = { width = 1000, height = 724, minWidth = 820, minHeight = 560 },
@@ -75,9 +75,13 @@ function Window:CreateFrame()
     tabs:SetPoint("TOPRIGHT", -18, -60)
     tabs:SetHeight(38)
     self.tabs = {}
-    for i, tab in ipairs(MODES) do
-        local mode = tab[1]
-        self.tabs[mode] = UI.Button(tabs, tab[2], (i - 1) * 138, 0, 132, function() self:SelectMode(mode) end, "tab", 34)
+    local x = 0
+    for _, tab in ipairs(MODES) do
+        if MHT.DEV_MODE or not tab.dev then
+            local mode = tab[1]
+            self.tabs[mode] = UI.Button(tabs, tab[2], x, 0, 132, function() self:SelectMode(mode) end, "tab", 34)
+            x = x + 138
+        end
     end
     UI.Rule(tabs, 38, 964):SetPoint("TOPRIGHT", 0, -38)
     self.tabFrame = tabs

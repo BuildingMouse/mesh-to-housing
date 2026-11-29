@@ -6,7 +6,7 @@ MHT.ModelPicker = ModelPicker
 -- Choosing a model on the 3D tabs: a card per library model, or an import code
 
 local Library = MHT.ModelLibrary
-local IMPORT_LATER = "Import codes are coming later. Choose Library to use a saved model."
+local IMPORT_LATER = "Import codes are coming soon. Choose Library to use a saved model."
 
 function ModelPicker.New(window, parent, width, options)
     local self = setmetatable({ window = window, container = options.container, selection = window.modelSettings,
@@ -41,16 +41,8 @@ function ModelPicker.New(window, parent, width, options)
 
     self.importFields = CreateFrame("Frame", nil, parent)
     self.importFields:SetAllPoints(parent)
-    local code = CreateFrame("EditBox", nil, self.importFields, "InputBoxTemplate")
-    code:SetPoint("TOPLEFT", 0, -68)
-    code:SetAutoFocus(false)
-    code:SetMultiLine(true)
-    UI.StyleInput(code, width, 80)
-    code:SetTextInsets(8, 8, 8, 8)
-    code:SetJustifyV("TOP")
-    code:SetText("Paste import code here…")
-    code:Disable()
-    UI.Muted(self.importFields, IMPORT_LATER, 0, 164, width)
+    UI.Heading(self.importFields, "Coming soon", 0, 68, width)
+    UI.Muted(self.importFields, IMPORT_LATER, 0, 96, width)
     return self
 end
 
