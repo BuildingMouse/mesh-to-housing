@@ -23,6 +23,9 @@ Placement\Motion.lua
 Placement\Placement.lua
 Placement\Preparation.lua
 Placement\Assembly.lua
+Placement\MovementCapture.lua
+Placement\KeyCapture.lua
+Placement\Mover.lua
 Dev\Figures\Cube.lua
 Dev\Figures\TiltedCircle.lua
 Dev\Housing.lua
@@ -33,7 +36,6 @@ Dev\ItemProfiles.lua
 Dev\TransformTest.lua
 Dev\RotationCalibration.lua
 Dev\CornerTest.lua
-Dev\MovementCapture.lua
 Dev\Calibration.lua
 Dev\ResizeCalibration.lua
 UI\Theme.lua
@@ -44,6 +46,7 @@ UI\Tabs\ShapePanel.lua
 UI\Tabs\ModelPicker.lua
 UI\Tabs\SketchPanel.lua
 UI\Tabs\SculptPanel.lua
+UI\Tabs\MovePanel.lua
 UI\SettingsPanel.lua
 UI\Footer.lua
 UI\Window.lua

@@ -27,6 +27,7 @@ function SettingsPanel.New(window, parent)
         shapes = MHT.ShapePanel.New(window, self, body),
         sketch = MHT.SketchPanel.New(window, self, body),
         sculpt = MHT.SculptPanel.New(window, self, body),
+        move = MHT.MovePanel.New(window, self, body),
     }
     return self
 end
@@ -67,8 +68,10 @@ end
 
 function SettingsPanel:CommitEdits()
     for _, section in pairs(self.sections) do
-        for _, control in ipairs(section.controls) do
-            if control.Commit and control:HasFocus() then control:Commit(); control:ClearFocus() end
+        for _, list in ipairs({ section.controls, section.edits or {} }) do
+            for _, control in ipairs(list) do
+                if control.Commit and control:HasFocus() then control:Commit(); control:ClearFocus() end
+            end
         end
     end
 end

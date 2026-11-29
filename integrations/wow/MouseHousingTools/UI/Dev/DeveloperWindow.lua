@@ -196,7 +196,7 @@ function DeveloperWindow:Stop(message)
         self.corners:Abort(message)
     elseif self.calibration:Busy() then
         self.calibration:Abort(message)
-    elseif self.capture:Busy() or self.capture.bindingsInstalled then
+    elseif self.capture:Busy() or self.capture:HasBindings() then
         self.capture:Stop(message)
     else
         return false
