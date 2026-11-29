@@ -12,7 +12,7 @@ Layout.Shapes, Layout.ShapeOrder = {}, {}
 
 -- Values every shape has, on top of its own.
 local COMMON = { count = 10, scale = 1, itemPitch = 0, itemYaw = 0, itemRoll = 0 }
-local COMMON_RANGES = { count = { 2, 200 }, scale = { 0.2, 2 } }
+local COMMON_RANGES = { count = { 2, 300 }, scale = { 0.2, 2 } }
 
 function Layout.AddShape(shape)
     Layout.Shapes[shape.id] = shape

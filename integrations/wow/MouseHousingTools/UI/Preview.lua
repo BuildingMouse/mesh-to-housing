@@ -8,6 +8,12 @@ MHT.Preview = Preview
 local SOURCE_OPACITY, SEAM_OPACITY = 0.12, 0.3
 local PILE_DOT = 10
 local MIN_ZOOM, MAX_ZOOM = 0.2, 8
+-- Past this many items, outlines redraw at most this often, in seconds.
+local BUSY_ITEMS, BUSY_INTERVAL = 15, 0.15
+-- A draw slower than this, in milliseconds, makes the preview draw less.
+local SLOW_DRAW = 30
+-- Past these item counts, full quality drops hidden lines, then outlines.
+local HIDDEN_ITEMS, OUTLINE_ITEMS = 50, 150
 
 -- Each kind of plan starts from its own angle.
 local VIEWS = {
@@ -44,14 +50,26 @@ local function outline(plan, item)
     return MHT.ItemProfiles.Outline({ dimensions = MHT.Plan.Box(plan, item), shape = logged.shape })
 end
 
+-- The room stands with the pile at the middle of its front wall, just far enough in for the forward arrow.
+local function roomPlace(plan, room)
+    local d = plan.dimensions or { 1, 1, 1 }
+    local source = plan.source or { x = 0, y = 0, z = 0 }
+    local front = source.y - d[2] / 2 - math.min(d[1], d[2]) * 0.45 * 1.25 - 1
+    return { middle = { source.x, front + room.depth / 2 }, floor = source.z - d[3] / 2 }
+end
+
 function Preview.New(parent, compact)
-    local self = setmetatable({ lines = {}, points = {}, compact = compact }, Preview)
+    local self = setmetatable({ lines = {}, points = {}, compact = compact, quality = "full" }, Preview)
     self.frame = MHT.UI.Surface(parent, 490, 390, "window")
     self.frame:SetClipsChildren(true)
     self.originDot = self.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     MHT.Theme.Font(self.originDot, "title")
     self.originDot:SetText("●")
     self.originDot:SetTextColor(unpack(MHT.Theme.Colors.muted))
+    self.offText = MHT.UI.Muted(self.frame, "The preview is off.", 12, 12)
+    self.offText:Hide()
+    self.detailNote = MHT.UI.Muted(self.frame, "", 12, 12)
+    self.detailNote:Hide()
     self.frame:SetScript("OnSizeChanged", function() self.framing = nil; self:Draw() end)
     self:ResetView()
     if compact then
@@ -71,21 +89,64 @@ function Preview.New(parent, compact)
     self.frame:SetScript("OnMouseUp", function() self.drag = nil end)
     self.frame:SetScript("OnHide", function() self.drag = nil end)
     self.frame:SetScript("OnUpdate", function()
-        local drag = self.drag
-        if not drag then return end
-        local x, y = GetCursorPosition()
-        if self.lastX == x and self.lastY == y then return end
-        self.lastX, self.lastY = x, y
-        if drag.pan then
-            local scale = self.frame:GetEffectiveScale()
-            self.panX, self.panY = drag.panX + (x - drag.x) / scale, drag.panY + (y - drag.y) / scale
-        else
-            self.yaw = drag.yaw + (x - drag.x) / 180
-            self.pitch = math.max(0.15, math.min(1.4, drag.pitch + (y - drag.y) / 180))
-        end
-        self:Draw()
+        self:FollowDrag()
+        if self.pending and GetTime() >= (self.nextDraw or 0) and not self:WaitingForRelease() then self:Render() end
     end)
     return self
+end
+
+function Preview:FollowDrag()
+    local drag = self.drag
+    if not drag then return end
+    local x, y = GetCursorPosition()
+    if self.lastX == x and self.lastY == y then return end
+    self.lastX, self.lastY = x, y
+    if drag.pan then
+        local scale = self.frame:GetEffectiveScale()
+        self.panX, self.panY = drag.panX + (x - drag.x) / scale, drag.panY + (y - drag.y) / scale
+    else
+        self.yaw = drag.yaw + (x - drag.x) / 180
+        self.pitch = math.max(0.15, math.min(1.4, drag.pitch + (y - drag.y) / 180))
+    end
+    self:Draw()
+end
+
+-- "hidden" outlines, plain "outlines" where items show through each other, or "points".
+function Preview:Detail()
+    local count = self.plan and #self.plan.items or 0
+    if self.pointMode or self.quality == "points" or count > OUTLINE_ITEMS then return "points" end
+    local slow = self.slowFrom and self.slowFrom.view == self.view and count >= self.slowFrom.count
+    return (self.quality == "simplified" or count > HIDDEN_ITEMS or slow) and "outlines" or "hidden"
+end
+
+-- Big plans redraw on a later frame, so changes that come quickly get drawn together.
+function Preview:Draw()
+    local plan = self.plan
+    local light = self:Detail() == "points" or self.quality == "off" or not plan or #plan.items < BUSY_ITEMS
+    if self.compact or light and not self.slow then
+        self:Render()
+    else
+        self.pending = true
+    end
+end
+
+-- When drawing is slow, dragging a slider or the view only redraws once the mouse is let go.
+function Preview:WaitingForRelease()
+    return self.slow and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))
+end
+
+function Preview:Render()
+    self.pending = nil
+    local detail, started = self:Detail(), debugprofilestop()
+    self:Paint()
+    local cost = debugprofilestop() - started
+    -- On a slow PC, full outlines become simplified for this shape from this item count up.
+    if detail == "hidden" and cost > SLOW_DRAW and self.plan then
+        self.slowFrom = { view = self.view, count = #self.plan.items }
+    end
+    self.slow = cost > SLOW_DRAW
+    -- A slow draw also waits twice as long as it took.
+    self.nextDraw = GetTime() + math.max(BUSY_INTERVAL, cost / 500)
 end
 
 function Preview:View()
@@ -128,7 +189,7 @@ function Preview:SetPlan(plan, points, view)
 end
 
 function Preview:SetRoom(id)
-    self.roomID = id
+    self.roomID, self.framing = id, nil
     self:Draw()
 end
 
@@ -140,12 +201,27 @@ function Preview:SetItemLooks(looks)
     if changed then self:Draw() end
 end
 
-function Preview:Draw()
+-- How much the preview draws, from full outlines down to nothing.
+function Preview:SetQuality(quality)
+    if quality == self.quality then return end
+    self.quality, self.framing, self.slowFrom = quality, nil, nil
+    self:Draw()
+end
+
+function Preview:Paint()
     for _, line in ipairs(self.lines) do line:Hide() end
     for _, point in ipairs(self.points) do point:Hide() end
     self.originDot:Hide()
     local plan = self.plan
-    if not plan then return end
+    self.offText:SetShown(plan ~= nil and self.quality == "off")
+    if not plan or self.quality == "off" then self.detailNote:Hide(); return end
+    local detail = self:Detail()
+    local pointMode = detail == "points"
+    -- Say why a full preview looks simpler than usual.
+    local asked = self.quality == "full" and "hidden" or self.quality == "simplified" and "outlines" or "points"
+    local simpler = not self.compact and not self.pointMode and detail ~= asked
+    self.detailNote:SetText(pointMode and "Points preview" or "Simplified preview")
+    self.detailNote:SetShown(simpler)
     local w, h = self.frame:GetWidth(), self.frame:GetHeight()
     if w < 32 or h < 32 then return end
     local c, s = math.cos(self.yaw), math.sin(self.yaw)
@@ -168,7 +244,7 @@ function Preview:Draw()
     local world = { low = { math.huge, math.huge, math.huge }, high = { -math.huge, -math.huge, -math.huge } }
     local span = source and { low = { math.huge, math.huge, math.huge }, high = { -math.huge, -math.huge, -math.huge } }
         or { low = { 0, 0, 0 }, high = { 0, 0, 0 } }
-    -- The room is placed around the plan's items, without the source.
+    -- Without a room, the view centers on the plan's items and leaves out the source.
     local function include(vertex, p, isSource)
         for a = 1, 2 do low[a], high[a] = math.min(low[a], p[a]), math.max(high[a], p[a]) end
         for a = 1, 3 do
@@ -184,7 +260,7 @@ function Preview:Draw()
         local center = { item.x, item.y, item.z }
         local drawn = { center = project(center), source = item == source, look = looks[item], scale = item.scale }
         include(center, drawn.center, drawn.source)
-        if not self.pointMode then
+        if not pointMode then
             local vertices, edges, faces = outline(plan, item)
             drawn.edges, drawn.faces = edges, faces
             for _, vertex in ipairs(vertices or {}) do
@@ -205,15 +281,35 @@ function Preview:Draw()
         local view = self:View()
         local width = self.compact and w - 16 or w * view.coverage
         local height = self.compact and h - 16 or h * view.coverage
+        -- With a room, the view frames the room, so the pile and the room keep their place whatever the shape.
+        -- "None" still frames the default room without drawing it.
+        local framedRoom = self.roomID and (MHT.Rooms.Get(self.roomID) or MHT.Rooms.Get(MHT.Rooms.DEFAULT_ID))
+        local place = framedRoom and roomPlace(plan, framedRoom)
+        if place then
+            low, high = { math.huge, math.huge }, { -math.huge, -math.huge }
+            span = { low = { math.huge, math.huge, math.huge }, high = { -math.huge, -math.huge, -math.huge } }
+            local halfWidth, halfDepth = framedRoom.width / 2, framedRoom.depth / 2
+            for _, x in ipairs({ place.middle[1] - halfWidth, place.middle[1] + halfWidth }) do
+                for _, y in ipairs({ place.middle[2] - halfDepth, place.middle[2] + halfDepth }) do
+                    for _, z in ipairs({ place.floor, place.floor + framedRoom.height }) do
+                        local vertex = { x, y, z }
+                        local p = project(vertex)
+                        for a = 1, 2 do low[a], high[a] = math.min(low[a], p[a]), math.max(high[a], p[a]) end
+                        for a = 1, 3 do
+                            span.low[a], span.high[a] = math.min(span.low[a], vertex[a]), math.max(span.high[a], vertex[a])
+                        end
+                    end
+                end
+            end
+        end
         local center = { (span.low[1] + span.high[1]) / 2, (span.low[2] + span.high[2]) / 2,
             (span.low[3] + span.high[3]) / 2 }
         local projected = project(center)
-        -- The room is placed with the framing, so changing settings moves only the items.
         framing = { center = center,
             scale = math.min(width / math.max(0.01, high[1] - low[1]), height / math.max(0.01, high[2] - low[2])),
             shift = { (low[1] + high[1]) / 2 - projected[1], (low[2] + high[2]) / 2 - projected[2] },
-            floor = floor or source and source.z or world.low[3],
-            middle = #plan.items > 0
+            floor = place and place.floor or floor or source and source.z or world.low[3],
+            middle = place and place.middle or #plan.items > 0
                 and { (world.low[1] + world.high[1]) / 2, (world.low[2] + world.high[2]) / 2 } or { 0, 0 } }
         if not self.compact then self.framing = framing end
     end
@@ -243,7 +339,7 @@ function Preview:Draw()
         local d = plan.dimensions
         local size = math.min(d[1], d[2]) * 0.45
         -- In point mode the arrow's tip touches the pile's point.
-        local y = self.pointMode and -size / 2 or -d[2] / 2 - size * 0.75 - 0.05
+        local y = pointMode and -size / 2 or -d[2] / 2 - size * 0.75 - 0.05
         local z = floor + 0.002
         local tail, tip = { 0, y - size / 2, z }, { 0, y + size / 2, z }
         local back = tip[2] - size * 0.22
@@ -254,7 +350,7 @@ function Preview:Draw()
 
     local colors = MHT.Theme.Colors
     local outlines = {}
-    if self.pointMode then
+    if pointMode then
         for i, drawn in ipairs(shapes) do
             local point = self.points[i]
             if not point then
@@ -287,7 +383,9 @@ function Preview:Draw()
             end
         end
     end
-    for index, segment in ipairs(MHT.HiddenLines.Visible(outlines, w, h, extra)) do
+    local segments = detail == "outlines" and MHT.HiddenLines.FrontEdges(outlines, w, h, extra)
+        or MHT.HiddenLines.Visible(outlines, w, h, extra)
+    for index, segment in ipairs(segments) do
         local line = self.lines[index]
         if not line then
             line = self.frame:CreateLine(nil, "ARTWORK")

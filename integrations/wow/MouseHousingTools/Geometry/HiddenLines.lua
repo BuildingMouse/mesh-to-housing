@@ -285,3 +285,28 @@ function HiddenLines.Visible(shapes, width, height, lines)
     end
     return result
 end
+
+-- Each shape hides only its own back edges. Much cheaper than Visible, for plans with many items.
+function HiddenLines.FrontEdges(shapes, width, height, lines)
+    local result = {}
+    local function add(a, b, owner)
+        local first, last = clipViewport(a, b, width, height)
+        if first and last - first > 1e-7 then
+            result[#result + 1] = { a = at(a, b, first), b = at(a, b, last), owner = owner }
+        end
+    end
+    for _, shape in ipairs(shapes) do
+        local points, front = shape.vertices, {}
+        for _, indices in ipairs(shape.faces) do
+            local a, b, c = points[indices[1]], points[indices[2]], points[indices[3]]
+            if (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]) > 1e-8 then
+                for i, index in ipairs(indices) do front[edgeKey(index, indices[i % #indices + 1])] = true end
+            end
+        end
+        for _, edge in ipairs(shape.edges) do
+            if front[edgeKey(edge[1], edge[2])] then add(points[edge[1]], points[edge[2]], shape) end
+        end
+    end
+    for _, line in ipairs(lines or {}) do add(line.a, line.b, line.owner) end
+    return result
+end

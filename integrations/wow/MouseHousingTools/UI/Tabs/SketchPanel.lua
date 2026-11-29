@@ -54,7 +54,7 @@ function SketchPanel:Refresh()
     self.options:SetShown(self.picker:Entry() ~= nil)
     self.modelSize:SetNumber(self.settings.percent)
     self.itemSize:SetNumber(self.settings.itemPercent)
-    self.container:SetContentHeight(self.height)
+    self.container:SetContentHeight(self.picker:Entry() and self.height or 0)
 end
 
 function SketchPanel:UpdateControls()

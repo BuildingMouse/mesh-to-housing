@@ -42,7 +42,7 @@ function SculptPanel:Refresh()
         self.item:SetText(MHT.ItemProfiles.Logged(entry.decorID).name or ("Decor item " .. entry.decorID))
         self.count:SetText(string.format("%d copies", entry.count))
     end
-    self.container:SetContentHeight(self.height)
+    self.container:SetContentHeight(entry and self.height or 0)
 end
 
 function SculptPanel:UpdateControls()

@@ -47,7 +47,7 @@ function ShapePanel.New(window, container, parent)
         if settings.shape == "arch" then value = value - value % 2 end
         current().count = value
         changed()
-    end, { 2, 200, integer = true }), "count")
+    end, { 2, 300, integer = true }), "count")
     range(frame, "scale", "Item size (%)", 146, 20, 200, 1, function(value) current().scale = value / 100; changed() end)
     UI.Rule(frame, 190, width)
 
