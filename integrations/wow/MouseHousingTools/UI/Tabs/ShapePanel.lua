@@ -3,14 +3,19 @@ local ShapePanel = {}
 ShapePanel.__index = ShapePanel
 MHT.ShapePanel = ShapePanel
 
--- Settings for the Shapes tab.
+-- Settings for the Shapes tab. Each shape has a section of rows, with buttons
+-- above sliders. Rows that don't apply are hidden and the rest close up.
+
+local FIRST_ROW, CHOICE_HEIGHT, SLIDER_HEIGHT = 228, 38, 34
+local COUNT_LABELS = { arch = "Item count (even)" }
 
 local function tidy(number)
     return tonumber(string.format("%.6g", number))
 end
 
 function ShapePanel.New(window, container, parent)
-    local self = setmetatable({ window = window, container = container, controls = {}, inputs = {} }, ShapePanel)
+    local self = setmetatable({ window = window, container = container, controls = {}, inputs = {}, sections = {} },
+        ShapePanel)
     local UI, settings, width = MHT.UI, window.settings, container.width
     local function current() return settings[settings.shape] end
     local function changed() window:Refresh() end
@@ -22,18 +27,9 @@ function ShapePanel.New(window, container, parent)
     local function range(parent, key, label, y, minimum, maximum, step, onChange, limits)
         return track(UI.Range(parent, label, 0, y, width, minimum, maximum, step, 0, onChange, limits), key)
     end
-    local function group(parent)
-        local frame = CreateFrame("Frame", nil, parent)
-        frame:SetAllPoints(parent)
-        return frame
-    end
-    local function checkbox(parent, label, y, onChange)
-        local check = track(UI.Check(parent, label, 0, y, false, onChange))
-        check:SetLabelWidth(width - 28)
-        return check
-    end
 
-    local frame = group(parent)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetAllPoints(parent)
     self.frame = frame
     UI.Heading(frame, "Shape", 0, 0, width)
     UI.Tooltip(track(UI.ResetButton(frame, width - 24, 0, function() self:Reset() end)), "Reset this shape")
@@ -46,56 +42,106 @@ function ShapePanel.New(window, container, parent)
     end))
     UI.Rule(frame, 74, width)
     UI.Heading(frame, "Items", 0, 88, width)
-    UI.Text(frame, "Item count", 0, 120, 200)
-    track(UI.NumberBox(frame, width - 72, 112, 72, 0, function(value) current().count = value; changed() end,
-        { 2, 200, integer = true }), "count")
+    self.countLabel = UI.Text(frame, "Item count", 0, 120, 200)
+    track(UI.NumberBox(frame, width - 72, 112, 72, 0, function(value)
+        if settings.shape == "arch" then value = value - value % 2 end
+        current().count = value
+        changed()
+    end, { 2, 200, integer = true }), "count")
     range(frame, "scale", "Item size (%)", 146, 20, 200, 1, function(value) current().scale = value / 100; changed() end)
     UI.Rule(frame, 190, width)
 
-    self.stairFields = group(frame)
-    local fields = self.stairFields
-    UI.Heading(fields, "Spacing", 0, 204, width)
-    range(fields, "spacing", "Forward spacing", 228, 0, 3, 0.01,
-        function(value) settings.stairs.spacing = value; changed() end, { 0, 100 })
-    local stepX = range(fields, "stepX", "Sideways spacing", 262, -3, 3, 0.01,
-        function(value) settings.stairs.stepX = value; changed() end, { -100, 100 })
-    UI.Tooltip(stepX.slider, "Straight stair spacing",
-        "Forward and sideways spacing apply to straight stairs. Curved stairs follow the spiral radius; your straight-stair spacing stays saved.")
-    local stepZ = range(fields, "stepZ", "Up per step", 296, 0, 3, 0.01,
-        function(value) settings.stairs.stepZ = value; changed() end, { 0, 100 })
-    UI.Tooltip(stepZ.slider, "Rise per step",
-        "Vertical distance between steps. The curve, radius, item count and forward spacing never change it.")
-    UI.Rule(fields, 340, width)
-    self.curve = checkbox(fields, "Curve the stairs", 352, function(checked) settings.stairs.curveEnabled = checked; changed() end)
-    self.curveFields = CreateFrame("Frame", nil, fields)
-    self.curveFields:SetSize(width, 64)
-    self.curveFields:SetPoint("TOPLEFT", 0, -380)
-    local curve = track(UI.Range(self.curveFields, "Curve", 0, 0, width, -1080, 1080, 1, 0,
-        function(value) settings.stairs.curve = value; changed() end), "curve")
-    UI.Tooltip(curve.slider, "Curve angle",
-        "Scroll for 1° steps or enter an angle. Negative angles curve left, positive angles right. 360° is one full turn.")
-    local radius = track(UI.Range(self.curveFields, "Spiral radius", 0, 34, width, 0.05, 10, 0.01, 0,
-        function(value) settings.stairs.radius = value; changed() end, { 0.05, 100 }), "stairRadius")
-    UI.Tooltip(radius.slider, "Radius around the vertical axis",
-        "Horizontal distance from the spiral's vertical centerline to each step's center. It doesn't change the rise per step.")
-
-    self.circleFields = group(frame)
-    fields = self.circleFields
-    UI.Heading(fields, "Circle", 0, 204, width)
-    range(fields, "circleRadius", "Radius", 228, 0.05, 10, 0.01,
-        function(value) settings.circle.radius = value; changed() end, { 0.05, 100 })
-    UI.Text(fields, "Orientation", 0, 270, 124)
-    local function orientation(value)
-        return function() settings.circle.orientation = value; changed() end
+    local function section(id, title)
+        local fields = CreateFrame("Frame", nil, frame)
+        fields:SetAllPoints(frame)
+        UI.Heading(fields, title, 0, 204, width)
+        self.sections[id] = { id = id, frame = fields, rows = {} }
+        return self.sections[id]
     end
-    self.horizontal = track(UI.Button(fields, "Horizontal", 136, 262, 93, orientation("horizontal")))
-    self.vertical = track(UI.Button(fields, "Vertical", 235, 262, 93, orientation("vertical")))
-    UI.Tooltip(self.vertical, "Vertical circle", "Stands the circle and its items upright.")
-    UI.Rule(fields, 300, width)
-    self.partial = checkbox(fields, "Partial circle", 312, function(checked) settings.circle.partial = checked; changed() end)
-    UI.Tooltip(self.partial, "Partial circle",
-        "Spread the items over part of a circle. At 360°, they are spaced evenly around a full circle.")
-    range(fields, "arc", "Angle", 348, 1, 360, 1, function(value) settings.circle.arc = value; changed() end)
+    -- A label and two buttons that pick a value. Picking can do more than set it.
+    local function choice(fields, key, label, options, onPick)
+        local row = CreateFrame("Frame", nil, fields.frame)
+        row:SetSize(width, 28)
+        UI.Text(row, label, 0, 8, 124)
+        local buttons = {}
+        for i, option in ipairs(options) do
+            local value = option[1]
+            buttons[i] = track(UI.Button(row, option[2], 136 + (i - 1) * 99, 0, 93, function()
+                if onPick then onPick(value) else settings[fields.id][key] = value end
+                changed()
+            end))
+            buttons[i].value = value
+        end
+        fields.rows[#fields.rows + 1] = { frame = row, height = CHOICE_HEIGHT, key = key, buttons = buttons }
+        return buttons
+    end
+    local function slider(fields, key, label, minimum, maximum, step, power, shown)
+        local limits = MHT.Layout.Shapes[fields.id].Ranges[key]
+        local edit = track(UI.Range(fields.frame, label, 0, 0, width, minimum, maximum, step, 0,
+            function(value) settings[fields.id][key] = value; changed() end, limits, power), fields.id .. "." .. key)
+        fields.rows[#fields.rows + 1] = { frame = edit.row, height = SLIDER_HEIGHT, key = key, edit = edit, shown = shown }
+        return edit
+    end
+    -- Sizes reach two and a half rooms across, with finer steps at small sizes.
+    local longest = 2.5 * MHT.Rooms.Get(MHT.Rooms.DEFAULT_ID).height
+    local function size(fields, key, label, maximum, shown)
+        local minimum = MHT.Layout.Shapes[fields.id].Ranges[key][1]
+        return slider(fields, key, label, minimum, maximum, 0.01, 3, shown)
+    end
+    local function straight(values) return not values.curveEnabled end
+    local function curved(values) return values.curveEnabled end
+
+    local fields = section("stairs", "Stairs")
+    choice(fields, "curveEnabled", "Style", { { false, "Straight" }, { true, "Curved" } })
+    slider(fields, "spacing", "Forward per step", 0, 3, 0.01, nil, straight)
+    local sideways = slider(fields, "stepX", "Sideways per step", -3, 3, 0.01, nil, straight)
+    UI.Tooltip(sideways.slider, "Sideways per step", "Negative values go left.")
+    slider(fields, "stepZ", "Up per step", 0, 3, 0.01)
+    local turn = slider(fields, "curve", "Angle", -1080, 1080, 1, nil, curved)
+    UI.Tooltip(turn.slider, "Angle", "How far the stairs turn. Negative angles turn left, and 360° is one full turn.")
+    local radius = size(fields, "radius", "Radius", longest / 2, curved)
+    UI.Tooltip(radius.slider, "Radius", "How far the steps are from the middle of the turn.")
+
+    fields = section("arch", "Arch")
+    local styles = choice(fields, "style", "Style", { { "rounded", "Rounded" }, { "pointed", "Pointed" } }, function(value)
+        for key, preset in pairs(MHT.Arch.Presets[value]) do settings.arch[key] = preset end
+        settings.arch.style = value
+    end)
+    UI.Tooltip(styles[2], "Pointed arch", "Two curves meet in a point.")
+    size(fields, "width", "Width", longest)
+    local legHeight = size(fields, "legHeight", "Leg height", longest)
+    UI.Tooltip(legHeight.slider, "Leg height", "How high the straight sides go before the curve starts.")
+    local rise = size(fields, "rise", "Curve height", longest)
+    UI.Tooltip(rise.slider, "Curve height",
+        "Half the width makes a half circle. A round arch gets flatter below that and taller above it. A pointed arch is never lower than a half circle.")
+
+    fields = section("circle", "Circle")
+    local orientations = choice(fields, "orientation", "Orientation",
+        { { "horizontal", "Horizontal" }, { "vertical", "Vertical" } })
+    UI.Tooltip(orientations[2], "Vertical circle", "Stands the circle and its items upright.")
+    size(fields, "radius", "Radius", longest / 2)
+    local arc = slider(fields, "arc", "Angle", 1, 360, 1)
+    UI.Tooltip(arc.slider, "Angle", "How much of the circle the items go around. 360° is a full circle.")
+
+    fields = section("dome", "Dome and sphere")
+    choice(fields, "fullness", "Style", { { 50, "Dome" }, { 100, "Sphere" } })
+    size(fields, "radius", "Radius", longest / 2)
+    local fullness = slider(fields, "fullness", "Fullness (%)", 5, 100, 1)
+    UI.Tooltip(fullness.slider, "Fullness", "How far down the sphere the items go. 50 is half a sphere, 100 a whole one.")
+
+    fields = section("cone", "Cone")
+    size(fields, "radius", "Radius", longest / 2)
+    size(fields, "height", "Height", longest)
+
+    fields = section("tree", "Christmas tree")
+    local reach = size(fields, "radius", "Radius", longest / 2)
+    UI.Tooltip(reach.slider, "Radius",
+        "How far the lowest branches reach from the trunk. Items this long reach from the trunk to the edge.")
+    size(fields, "height", "Height", longest)
+    local droop = slider(fields, "droop", "Droop", -45, 60, 1)
+    UI.Tooltip(droop.slider, "Droop", "How far the branches tilt down. Negative angles tilt them up.")
+    local variation = slider(fields, "variation", "Variation (%)", 0, 100, 1)
+    UI.Tooltip(variation.slider, "Variation", "How much each branch's height, direction, length and droop are nudged.")
 
     self.advancedHeader = CreateFrame("Frame", nil, frame)
     self.advancedHeader:SetSize(width, 28)
@@ -128,7 +174,8 @@ end
 
 function ShapePanel:Plan()
     local window = self.window
-    local dimensions, reason = MHT.ItemProfiles.Dimensions(MHT.ItemProfiles.DEFAULT_DECOR_ID)
+    local shape = MHT.Layout.Shapes[window.settings.shape]
+    local dimensions, reason = MHT.ItemProfiles.Dimensions(shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID)
     if not dimensions then return nil, reason end
     return MHT.Layout.Build(window.settings, dimensions)
 end
@@ -145,15 +192,20 @@ function ShapePanel:ResetRotations()
     self.window:Refresh()
 end
 
--- The advanced section sits below the shape's own fields, which change height.
+-- Stacks the shown rows, then puts the advanced section below them.
 function ShapePanel:Layout()
     local settings = self.window.settings
-    local advancedY
-    if settings.shape == "stairs" then
-        advancedY = settings.stairs.curveEnabled and 450 or 384
-    else
-        advancedY = settings.circle.partial and 384 or 344
+    local values, y = settings[settings.shape], FIRST_ROW
+    for _, row in ipairs(self.sections[settings.shape].rows) do
+        local shown = not row.shown or row.shown(values)
+        row.frame:SetShown(shown)
+        if shown then
+            row.frame:ClearAllPoints()
+            row.frame:SetPoint("TOPLEFT", 0, -y)
+            y = y + row.height
+        end
     end
+    local advancedY = y + 8
     self.advancedY = advancedY
     self.advancedHeader:ClearAllPoints()
     self.advancedHeader:SetPoint("TOPLEFT", 0, -advancedY)
@@ -166,30 +218,23 @@ end
 
 function ShapePanel:Refresh()
     local settings, inputs = self.window.settings, self.inputs
-    local stairs, circle, values = settings.stairs, settings.circle, settings[settings.shape]
+    local values = settings[settings.shape]
     self.shapePicker:SetValue(settings.shape)
-    self.stairFields:SetShown(settings.shape == "stairs")
-    self.circleFields:SetShown(settings.shape == "circle")
-    self.curveFields:SetShown(stairs.curveEnabled)
-    self.curve:SetChecked(stairs.curveEnabled)
-    self.partial:SetChecked(circle.partial)
-    inputs.arc.row:SetShown(circle.partial)
-    self.horizontal:SetSelected(circle.orientation == "horizontal")
-    self.vertical:SetSelected(circle.orientation == "vertical")
-    local numbers = {
-        count = values.count, scale = values.scale * 100,
-        itemPitch = values.itemPitch, itemYaw = values.itemYaw, itemRoll = values.itemRoll,
-        spacing = stairs.spacing, stepX = stairs.stepX, stepZ = stairs.stepZ,
-        curve = stairs.curve, stairRadius = stairs.radius,
-        circleRadius = circle.radius, arc = circle.arc,
-    }
+    self.countLabel:SetText(COUNT_LABELS[settings.shape] or "Item count")
+    for id, fields in pairs(self.sections) do
+        fields.frame:SetShown(id == settings.shape)
+        for _, row in ipairs(fields.rows) do
+            local value = settings[id][row.key]
+            if row.edit then row.edit:SetNumber(tidy(value)) end
+            for _, button in ipairs(row.buttons or {}) do button:SetSelected(button.value == value) end
+        end
+    end
+    local numbers = { count = values.count, scale = values.scale * 100,
+        itemPitch = values.itemPitch, itemYaw = values.itemYaw, itemRoll = values.itemRoll }
     for key, number in pairs(numbers) do inputs[key]:SetNumber(tidy(number)) end
     self:Layout()
 end
 
 function ShapePanel:UpdateControls(busy)
-    local stairs = self.window.settings.stairs
-    self.inputs.spacing:SetEnabled(not busy and not stairs.curveEnabled)
-    self.inputs.stepX:SetEnabled(not busy and not stairs.curveEnabled)
     self.advancedButton:SetEnabled(not busy)
 end

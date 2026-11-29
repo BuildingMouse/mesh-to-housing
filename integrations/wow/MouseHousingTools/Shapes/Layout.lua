@@ -90,6 +90,57 @@ function Layout.InFront(items, _, dimensions)
     return dimensions[2] / 2 + Layout.Gap(dimensions) - front, -dimensions[3] / 2 - Layout.Lowest({ first }, dimensions)
 end
 
+-- Puts the whole shape in front of the source, standing on the same floor.
+function Layout.Ahead(items, _, dimensions)
+    local front = math.huge
+    for _, item in ipairs(items) do front = math.min(front, item.y - Layout.Reach(item, dimensions, 2)) end
+    return dimensions[2] / 2 + Layout.Gap(dimensions) - front, -dimensions[3] / 2 - Layout.Lowest(items, dimensions)
+end
+
+-- Rings down a surface that turns around the vertical axis, so each item covers
+-- about the same area. `area` gives the area between two distances down. The
+-- top and bottom can each be a cap of one item.
+function Layout.Rings(length, area, count, top, bottom)
+    local step = math.sqrt(area(0, length) / count)
+    local ends = (top and 0 or 0.5) + (bottom and 0 or 0.5)
+    local rings = math.max(1 + (top and 1 or 0) + (bottom and 1 or 0), math.floor(length / step + 1.5 - ends))
+    step = length / (rings - 1 + ends)
+    local list = {}
+    for k = 0, rings - 1 do
+        local center = (top and 0 or step / 2) + k * step
+        list[#list + 1] = { at = center, area = area(math.max(0, center - step / 2), math.min(length, center + step / 2)),
+            pole = top and k == 0 or bottom and k == rings - 1 }
+    end
+    -- The rest are shared by area, rounding up the rings that lost the most.
+    local left, total = count, 0
+    for _, ring in ipairs(list) do
+        if ring.pole then ring.items, left = 1, left - 1 else total = total + ring.area end
+    end
+    local given, order = 0, {}
+    for _, ring in ipairs(list) do
+        if not ring.pole then
+            local share = left * ring.area / total
+            ring.items, ring.rest = math.floor(share), share - math.floor(share)
+            given = given + ring.items
+            order[#order + 1] = ring
+        end
+    end
+    table.sort(order, function(a, b) return a.rest > b.rest end)
+    for i = 1, left - given do order[i].items = order[i].items + 1 end
+    -- One or two items off the axis look lopsided, so small rings borrow from the biggest.
+    for _, ring in ipairs(order) do
+        while ring.items < 3 do
+            local biggest = ring
+            for _, other in ipairs(order) do
+                if other.items > biggest.items then biggest = other end
+            end
+            if biggest.items <= 3 then break end
+            ring.items, biggest.items = ring.items + 1, biggest.items - 1
+        end
+    end
+    return list
+end
+
 function Layout.Build(settings, dimensions)
     local id = settings.shape
     local values = settings[id]

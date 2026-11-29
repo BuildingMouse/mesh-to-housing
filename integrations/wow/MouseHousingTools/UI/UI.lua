@@ -281,9 +281,9 @@ local function scrollParent(frame)
     end
 end
 
--- A slider with a number field
-
-function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onChange, limits)
+-- A slider with a number field. With a power above 1, the slider moves in finer
+-- steps near the minimum.
+function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onChange, limits, power)
     local row = CreateFrame("Frame", nil, parent)
     row:SetPoint("TOPLEFT", x, -y)
     row:SetSize(width, 30)
@@ -294,8 +294,16 @@ function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onCh
     slider:SetPoint("TOPLEFT", 136, -10)
     slider:SetSize(trackWidth, 12)
     slider:SetOrientation("HORIZONTAL")
-    slider:SetMinMaxValues(minimum, maximum)
-    slider:SetValueStep(step)
+    local curved = power and power ~= 1
+    local function toSlider(number)
+        number = math.max(minimum, math.min(maximum, number))
+        return curved and ((number - minimum) / (maximum - minimum)) ^ (1 / power) or number
+    end
+    local function fromSlider(position)
+        return curved and minimum + (maximum - minimum) * position ^ power or position
+    end
+    slider:SetMinMaxValues(curved and 0 or minimum, curved and 1 or maximum)
+    slider:SetValueStep(curved and 0.001 or step)
     slider:SetObeyStepOnDrag(true)
     slider:SetThumbTexture(Theme.THUMB)
     local thumb = slider:GetThumbTexture()
@@ -312,9 +320,9 @@ function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onCh
     function edit:SetNumber(number)
         setNumber(self, number)
         syncing = true
-        slider:SetValue(math.max(minimum, math.min(maximum, number)))
+        slider:SetValue(toSlider(number))
         syncing = false
-        fill:SetFraction((number - minimum) / (maximum - minimum))
+        fill:SetFraction(curved and toSlider(number) or (number - minimum) / (maximum - minimum))
         fill:SetShown(slider:IsEnabled() ~= false and fill.fraction > 0)
     end
     function edit:SetEnabled(enabled)
@@ -331,7 +339,7 @@ function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onCh
         edit:Commit()
     end
     slider:SetScript("OnValueChanged", function(_, number)
-        if not syncing then commit(math.floor(number / step + 0.5) * step) end
+        if not syncing then commit(math.floor(fromSlider(number) / step + 0.5) * step) end
     end)
     slider:EnableMouseWheel(true)
     slider:SetScript("OnMouseWheel", function(_, delta)
@@ -418,6 +426,8 @@ function UI.Dropdown(parent, x, y, width, choices, value, onSelect)
     local menu = UI.Surface(button, width, #choices * 32 + 8, "menu")
     menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
     menu:SetFrameStrata("TOOLTIP")
+    -- The window sets its own strata again when it moves into the editor, which would pull the menu down with it.
+    menu:SetFixedFrameStrata(true)
     button.menu, button.options = menu, {}
     local function expanded(shown)
         button.expanded = shown
