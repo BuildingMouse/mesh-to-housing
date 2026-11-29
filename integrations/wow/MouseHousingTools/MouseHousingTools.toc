@@ -39,6 +39,7 @@ Dev\RotationCalibration.lua
 Dev\CornerTest.lua
 Dev\Calibration.lua
 Dev\ResizeCalibration.lua
+Dev\InputLog.lua
 UI\Theme.lua
 UI\UI.lua
 UI\Rooms.lua

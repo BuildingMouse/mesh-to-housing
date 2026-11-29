@@ -8,6 +8,7 @@ MHT.Mover = Mover
 local SAVE_TIMEOUT = 10
 local SPEEDS = { x = "right", y = "forward", z = "up" }
 local BACK = " WoW put the item back where it was."
+local DONT = { camera = "Please don't move the camera", shift = "Please don't hold Shift" }
 Mover.CAPTURING = "Capturing. Press Stop capture when the item is in place."
 Mover.CAPTURE_RULE = "Use your movement keys, not the mouse, and keep the camera still."
 
@@ -133,7 +134,7 @@ end
 function Mover:StartCapture()
     if self:Busy() then return nil, "Wait for the current move to finish." end
     -- The camera keys are taken over first, because a capture stops when key bindings change.
-    self.camera:Update("move")
+    self.camera:Update("capture")
     local started, reason = self.keys:Start()
     if not started then return nil, reason end
     self.state, self.guid, self.handled, self.resume = "capturing", self.keys.guid, self.keys.guid, nil
@@ -172,19 +173,22 @@ end
 
 -- A capture only holds for the camera angle it was made at, like the moves made from it.
 function Mover:WatchingCamera()
-    if self.state == "capturing" or self.state == "moving" and self.motion:IsTranslating() then return "move" end
+    if self.state == "capturing" then return "capture" end
+    if self.state == "moving" and self.motion:IsTranslating() then return "move" end
+    if self.state == "moving" or self.state == "saving" then return "keys" end
 end
 
 -- A capture spoilt by the camera keeps the old distance and puts the item back. A move is saved
 -- where it stopped instead, because WoW keeps it there.
-function Mover:CameraUsed()
+function Mover:CameraUsed(kind)
+    local dont = DONT[kind] or DONT.camera
     if self.state == "capturing" then
         self.cameraMoved = true
         self.keys:Stop()
         self.cameraMoved = nil
-        return self:Halt("Capture stopped. Please don't move the camera while capturing.", true)
+        return self:Halt("Capture stopped. " .. dont .. " while capturing.", true)
     elseif self.state == "moving" then
-        local message = "Move stopped. Please don't move the camera while an item moves. Press Continue to finish it."
+        local message = "Move stopped. " .. dont .. " while an item moves. Press Continue to finish it."
         self.pendingResume = { guid = self.guid, checkpoint = self.motion:Checkpoint() }
         self.motion:Stop()
         self.notify(message, true)

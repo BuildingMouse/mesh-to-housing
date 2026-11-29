@@ -139,20 +139,45 @@ function API:PrecisionSubmode()
     return C_HousingExpertMode.GetPrecisionSubmode()
 end
 
+local function incrementKeys(name)
+    local action = "HOUSING_EXPERTDECORINCREMENT_" .. name:upper()
+    local keys = { GetBindingKey(action) }
+    if #keys == 0 and C_KeyBindings then
+        local key = C_KeyBindings.GetBindingByKey(action, Enum.BindingContext.HousingEditorExpertDecorMode)
+        if key and key ~= "" then keys[1] = key end
+    end
+    return keys
+end
+
 function API:MovementBindings()
     local bindings = {}
     for _, axis in ipairs(MHT.MovementCapture.Axes) do
-        for _, name in ipairs({ axis.positive, axis.negative }) do
-            local action = "HOUSING_EXPERTDECORINCREMENT_" .. name:upper()
-            local keys = { GetBindingKey(action) }
-            if #keys == 0 and C_KeyBindings then
-                local key = C_KeyBindings.GetBindingByKey(action, Enum.BindingContext.HousingEditorExpertDecorMode)
-                if key and key ~= "" then keys[1] = key end
-            end
-            bindings[name] = keys
-        end
+        for _, name in ipairs({ axis.positive, axis.negative }) do bindings[name] = incrementKeys(name) end
     end
     return bindings
+end
+
+-- Every key that moves, turns or resizes the selected item.
+function API:ItemKeys()
+    local keys = {}
+    for _, name in ipairs({ "Left", "Right", "Forward", "Back", "Up", "Down", "RotateLeft", "RotateRight",
+        "ScaleUp", "ScaleDown" }) do
+        for _, key in ipairs(incrementKeys(name)) do keys[#keys + 1] = key end
+    end
+    return keys
+end
+
+local EDITOR_ACTIONS = { "HOUSING_EXPERTDECORTRANSLATESUBMODE", "HOUSING_EXPERTDECORROTATESUBMODE",
+    "HOUSING_EXPERTDECORSCALESUBMODE", "HOUSING_EXPERTDECORROTATION_NEXTAXIS", "HOUSING_TOGGLEBASICDECORMODE",
+    "HOUSING_TOGGLEEXPERTDECORMODE", "HOUSING_TOGGLECUSTOMIZEMODE", "HOUSING_TOGGLECLEANUPMODE" }
+
+-- Keys that switch the editor's mode, its move, rotate or resize mode, or the rotation axis.
+function API:EditorKeys()
+    local keys = {}
+    for _, action in ipairs(EDITOR_ACTIONS) do
+        for _, key in ipairs({ GetBindingKey(action) }) do keys[#keys + 1] = key end
+    end
+    return keys
 end
 
 function API:SaveSettings()

@@ -185,10 +185,12 @@ function Placement:End(message)
 end
 
 -- While preparing, any camera move changes the spot under the cursor. While building, only
--- moving an item follows the camera, so turning and resizing are left alone.
+-- moving an item follows the camera, but the editor keys stay off for the whole item.
 function Placement:WatchingCamera()
     if self.stage == "preparing" and self.cursor and self:Busy() then return "prepare" end
-    if self.stage == "building" and self.state == "moving" and self.motion:IsTranslating() then return "move" end
+    if self.stage ~= "building" then return nil end
+    if self.state == "moving" and self.motion:IsTranslating() then return "move" end
+    if self.state == "moving" or self.state == "committing" then return "keys" end
 end
 
 function Placement:CameraUsed(kind)
@@ -197,7 +199,8 @@ function Placement:CameraUsed(kind)
         self:Abort(kind == "character" and "Preparation stopped. Please don't move your character."
             or "Preparation stopped. Please don't move the camera.")
     elseif watching == "move" and self:CheckBuildContext() then
-        self:Interrupt("Build paused. Please don't move the camera while an item moves.")
+        self:Interrupt(kind == "shift" and "Build paused. Please don't hold Shift while an item moves."
+            or "Build paused. Please don't move the camera while an item moves.")
     else
         return nil
     end
