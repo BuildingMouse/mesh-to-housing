@@ -41,8 +41,17 @@ function ModelPicker.New(window, parent, width, options)
 
     self.importFields = CreateFrame("Frame", nil, parent)
     self.importFields:SetAllPoints(parent)
-    UI.Heading(self.importFields, "Coming soon", 0, 68, width)
-    UI.Muted(self.importFields, IMPORT_LATER, 0, 96, width)
+    local soon = UI.Heading(self.importFields, "Coming soon!", 0, 68, width)
+    soon:SetJustifyH("CENTER")
+    -- Centered under the buttons in the visible part of the column, kept on whole pixels so the text stays sharp.
+    local scroll = self.container.scroll
+    local function place()
+        local top = 58
+        local y = top + math.floor((scroll:GetHeight() - top - soon:GetStringHeight()) / 2)
+        soon:SetPoint("TOPLEFT", 0, -math.max(68, y))
+    end
+    scroll:HookScript("OnSizeChanged", place)
+    place()
     return self
 end
 

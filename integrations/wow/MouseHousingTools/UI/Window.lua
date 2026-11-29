@@ -149,6 +149,7 @@ function Window:Layout()
     self.settingsPanel.frame:SetPoint("BOTTOMLEFT", footer.frame, "TOPLEFT", 0, gap)
     self.previewHeading:SetShown(not compact)
     self.roomPicker:SetShown(not compact)
+    self.qualityPicker:SetShown(not compact)
     self.preview:SetRoom(compact and "none" or self.uiState.previewRoom)
     self.preview.frame:SetPoint("TOPLEFT", 14, compact and -14 or -44)
     self.preview.frame:SetPoint("BOTTOMRIGHT", -14, compact and 14 or 58)
@@ -209,7 +210,7 @@ function Window:CreatePreview()
     local roomID = self.uiState.previewRoom
     if roomID ~= "none" and not MHT.Rooms.Get(roomID) then roomID = MHT.Rooms.DEFAULT_ID end
     self.uiState.previewRoom = roomID
-    local picker = UI.Dropdown(panel, 14, 470, 166, rooms, roomID, function(id)
+    local picker = UI.Dropdown(panel, 14, 470, 150, rooms, roomID, function(id)
         self.uiState.previewRoom = id
         self.preview:SetRoom(id)
     end)
@@ -221,6 +222,25 @@ function Window:CreatePreview()
     UI.Tooltip(picker, "Preview room",
         "Small is twice as wide as Tiny, Medium three times and Large four times. All rooms are as high as Tiny.")
     self.preview:SetRoom(roomID)
+
+    local qualities = { { id = "full", name = "Preview: Full" }, { id = "simplified", name = "Preview: Simplified" },
+        { id = "points", name = "Preview: Points" }, { id = "off", name = "Preview: Off" } }
+    local quality = self.uiState.previewQuality
+    if quality ~= "simplified" and quality ~= "points" and quality ~= "off" then quality = "full" end
+    self.uiState.previewQuality = quality
+    local qualityPicker = UI.Dropdown(panel, 0, 0, 190, qualities, quality, function(id)
+        self.uiState.previewQuality = id
+        self.preview:SetQuality(id)
+    end)
+    self.qualityPicker = qualityPicker
+    qualityPicker:ClearAllPoints()
+    qualityPicker:SetPoint("LEFT", picker, "RIGHT", 8, 0)
+    qualityPicker.menu:ClearAllPoints()
+    qualityPicker.menu:SetPoint("BOTTOMLEFT", qualityPicker, "TOPLEFT", 0, 2)
+    UI.Tooltip(qualityPicker, "Preview",
+        "Simplified lets items show through each other. Points shows each item as a dot. Off draws nothing. They help when a big shape makes the game slow.")
+    self.preview:SetQuality(quality)
+
     local reset = UI.ResetButton(panel, 0, 0, function() self.preview:ResetView() end)
     -- The small window puts the button over the preview's corner.
     reset:SetFrameLevel(self.preview.frame:GetFrameLevel() + 2)
