@@ -83,6 +83,32 @@ function ItemProfiles.Outline(profile)
     return vertices, edges, faces
 end
 
+local function numbers(text)
+    local list = {}
+    for value in text:gmatch("%S+") do list[#list + 1] = tonumber(value) end
+    return list
+end
+
+-- Turns one packed catalog string back into the item's size and parts. A part with no faces is a box.
+function ItemProfiles.Unpack(text)
+    local fields = {}
+    for field in text:gmatch("[^|]+") do fields[#fields + 1] = field end
+    local geometry = { dimensions = numbers(fields[1]), parts = {} }
+    for i = 2, #fields do
+        local pieces = {}
+        for piece in fields[i]:gmatch("[^;]+") do pieces[#pieces + 1] = numbers(piece) end
+        local corners = pieces[1]
+        if #pieces == 1 then
+            geometry.parts[i - 1] = { box = corners }
+        else
+            local vertices = {}
+            for j = 1, #corners, 3 do vertices[#vertices + 1] = { corners[j], corners[j + 1], corners[j + 2] } end
+            geometry.parts[i - 1] = { vertices = vertices, faces = { unpack(pieces, 2) } }
+        end
+    end
+    return geometry
+end
+
 -- Box parts are stored as their low and high corners and share these faces.
 local BOX_FACES = { { 5, 1, 3, 7 }, { 6, 2, 1, 5 }, { 8, 6, 5, 7 }, { 3, 1, 2, 4 }, { 7, 3, 4, 8 }, { 4, 2, 6, 8 } }
 

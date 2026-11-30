@@ -211,9 +211,18 @@ def lua_part(part):
 
 # The addon only reads these, so the rest stays in the review data. Names come from the game.
 def lua_entry(entry):
-    # Significant digits rather than decimals, so flat decals keep a size.
     dimensions = [float(format(v, '.4g')) for v in entry['dimensions']]
     return {'dimensions': dimensions, 'parts': [lua_part(p) for p in entry['parts']]}
+
+def packed(entry):
+    fields = [' '.join(lua(v) for v in entry['dimensions'])]
+    for part in entry['parts']:
+        if 'box' in part:
+            fields.append(' '.join(lua(v) for v in part['box']))
+        else:
+            corners = ' '.join(lua(v) for vertex in part['vertices'] for v in vertex)
+            fields.append(';'.join([corners, *(' '.join(map(str, face)) for face in part['faces'])]))
+    return '|'.join(fields)
 
 
 def write_lua(path, entries, settings, groups):
@@ -227,23 +236,27 @@ def write_lua(path, entries, settings, groups):
              'local blocks = assert(MHT.BuildingBlocks, "Load BuildingBlocks.lua before ItemCatalog.lua")',
              'MHT.ItemGeometry = {', f'    version = {ALGORITHM_VERSION},',
              f'    settings = {lua(settings)},', '    items = {},', '}', 'local items = MHT.ItemGeometry.items', '']
-    # Separate functions keep the full catalog within Lua 5.1's constant limit.
     for name, section in sections:
         lines.extend([f'-- {name}', ''])
-        for start in range(0, len(section), 32):
-            lines.extend(['do', '    local function load()'])
-            for decor_id, entry in section[start:start + 32]:
-                lines.append(f'        items[{decor_id}] = {lua(lua_entry(entry))}')
-            lines.extend(['    end', '    load()', 'end', ''])
-    lines.extend(['local catalog = {}', 'MHT.ItemCatalog = catalog',
+        lines.extend(f'items[{decor_id}] = {lua(packed(lua_entry(entry)))}' for decor_id, entry in section)
+        lines.append('')
+    lines.extend(['local unpackItem = assert(MHT.ItemProfiles, "Load ItemProfiles.lua before ItemCatalog.lua").Unpack',
+                  'local catalog = {}', 'MHT.ItemCatalog = catalog', '',
+                  'local function withGeometry(profile, decorID)',
+                  '    local geometry = unpackItem(items[decorID])',
+                  '    profile.dimensions = profile.dimensions or geometry.dimensions',
+                  '    profile.geometry = geometry', '    return profile', 'end', '',
                   'for _, group in ipairs(MHT.BuildingBlockGroups) do',
                   '    for _, decorID in ipairs(group.items) do',
                   '        local profile = assert(blocks[decorID], "Missing building block profile")',
-                  '        profile.buildingBlock = group.id', '        catalog[decorID] = profile',
-                  '    end', 'end', '', 'for decorID, geometry in pairs(items) do',
-                  '    local profile = catalog[decorID] or {}',
-                  '    profile.dimensions = profile.dimensions or geometry.dimensions',
-                  '    profile.geometry = geometry', '    catalog[decorID] = profile', 'end', ''])
+                  '        profile.buildingBlock = group.id',
+                  '        catalog[decorID] = items[decorID] and withGeometry(profile, decorID) or profile',
+                  '    end', 'end', '',
+                  '-- Other items are unpacked the first time they are looked up.',
+                  'setmetatable(catalog, { __index = function(_, decorID)',
+                  '    if not items[decorID] then return end',
+                  '    local profile = withGeometry({}, decorID)',
+                  '    catalog[decorID] = profile', '    return profile', 'end })', ''])
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_text('\n'.join(lines), encoding='utf-8')

@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from lupa.lua51 import LuaRuntime
+from lupa.lua51 import LuaRuntime, lua_type
 import numpy as np
 import pytest
 import trimesh
@@ -31,6 +31,11 @@ def load_catalog():
     return runtime, state
 
 
+def profile_code(runtime, state):
+    for name in ('Util.lua', 'Items/ItemProfiles.lua'):
+        runtime.execute((ADDON / name).read_text(), 'MHT', state)
+
+
 def test_generated_catalog_keeps_every_logged_calibration_value():
     runtime, state = load_catalog()
     profile = state['ItemCatalog'][23553]
@@ -45,7 +50,7 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
     assert list(profile['dimensions'].values()) == [2, 2, .43322]
     assert list(state['ItemCatalog'][23559]['dimensions'].values()) == [.8, .8, 1.8]
     assert profile['geometry']['dimensions'][1] != 2
-    assert len(list(state['ItemCatalog'].keys())) == 2551
+    assert len(list(state['ItemGeometry']['items'].keys())) == 2551
     assert state['ItemCatalog'][494]['name'] is None
     assert state['ItemCatalog'][23553]['name'] == 'Small Wooden Floor Tile'
     assert len(list(state['BuildingBlocks'].keys())) == 12
@@ -87,6 +92,7 @@ def test_regeneration_keeps_calibration_source_and_uses_updated_measurements(tmp
     assert blocks.read_bytes() == original
     runtime = LuaRuntime()
     state = runtime.table()
+    profile_code(runtime, state)
     runtime.execute(blocks.read_text(), 'MHT', state)
     runtime.execute(output.read_text(), 'MHT', state)
     assert state['ItemCatalog'][42]['pivots']['x']['x'] == 7
@@ -95,6 +101,7 @@ def test_regeneration_keeps_calibration_source_and_uses_updated_measurements(tmp
     result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     state = runtime.table()
+    profile_code(runtime, state)
     runtime.execute(blocks.read_text(), 'MHT', state)
     runtime.execute(output.read_text(), 'MHT', state)
     assert state['ItemCatalog'][42]['pivots']['x']['x'] == 17
@@ -158,6 +165,7 @@ def test_dnt_items_are_excluded_from_both_catalog_inputs(tmp_path, source):
     assert result.returncode == 0, result.stderr
     runtime = LuaRuntime()
     state = runtime.table()
+    profile_code(runtime, state)
     runtime.execute(builder.DEFAULT_BLOCKS.read_text(), 'MHT', state)
     runtime.execute(output.read_text(), 'MHT', state)
     assert list(state['ItemGeometry']['items'].keys()) == [42]
@@ -293,3 +301,18 @@ def test_box_parts_outline_like_the_same_box_written_out():
     a, b = outlines(box)[1], outlines(full)[1]
     assert [dict(v.items()) for v in a['vertices'].values()] == [dict(v.items()) for v in b['vertices'].values()]
     assert len(a['edges']) == len(b['edges']) == 12
+
+
+def test_packed_items_unpack_to_the_same_size_and_parts():
+    _, state = load_catalog()
+    box = MeshApproximator().approximate(trimesh.creation.box((4, 3, 2)))['parts'][0]
+    turned = np.asarray(box['vertices']) @ trimesh.transformations.rotation_matrix(.3, [0, 0, 1])[:3, :3].T / 3
+    turned_part = builder.lua_part({'vertices': turned.tolist(), 'faces': box['faces']})
+    expected = {'dimensions': [4.075, 4.184e-05, 1], 'parts': [turned_part, {'box': [-.5, -.5, -.5, .5, .25, .5]}]}
+    geometry = state['ItemProfiles']['Unpack'](builder.packed(expected))
+
+    def plain(value):
+        if lua_type(value) == 'table':
+            return [plain(item) for item in value.values()] if 1 in value else {k: plain(v) for k, v in value.items()}
+        return value
+    assert plain(geometry) == expected
