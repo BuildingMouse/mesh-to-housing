@@ -8,12 +8,13 @@ MHT.Preview = Preview
 local SOURCE_OPACITY, SEAM_OPACITY = 0.12, 0.3
 local PILE_DOT = 10
 local MIN_ZOOM, MAX_ZOOM = 0.2, 8
--- Past this many items, outlines redraw at most this often, in seconds.
-local BUSY_ITEMS, BUSY_INTERVAL = 15, 0.15
+-- Past this many outline edges, outlines redraw at most this often, in seconds.
+local BUSY_EDGES, BUSY_INTERVAL = 180, 0.15
 -- A draw slower than this, in milliseconds, makes the preview draw less.
 local SLOW_DRAW = 30
--- Past these item counts, full quality drops hidden lines, then outlines.
-local HIDDEN_ITEMS, OUTLINE_ITEMS = 50, 150
+-- Past these many outline edges, full quality drops hidden lines, then outlines.
+-- A box has 12, so these match 50 and 150 boxes.
+local HIDDEN_EDGES, OUTLINE_EDGES = 600, 1800
 
 -- Each kind of plan starts from its own angle.
 local VIEWS = {
@@ -44,10 +45,9 @@ local ITEM_LOOKS = {
     waiting = { color = "preview", thickness = 1, opacity = 0.55, seams = SEAM_OPACITY, dot = 5 },
 }
 
--- The item's outline from Items; placements of other items use their logged shape.
-local function outline(plan, item)
-    local logged = item.item and MHT.ItemProfiles.Logged(item.item) or {}
-    return MHT.ItemProfiles.Outline({ dimensions = MHT.Plan.Box(plan, item), shape = logged.shape })
+local function outlines(plan, item)
+    local logged = MHT.ItemProfiles.Logged(item.item or plan.decorID or plan.requires)
+    return MHT.ItemProfiles.Outlines({ dimensions = MHT.Plan.Box(plan, item), shape = logged.shape, geometry = logged.geometry })
 end
 
 -- The room stands with the pile at the middle of its front wall, just far enough in for the forward arrow.
@@ -113,16 +113,44 @@ end
 
 -- "hidden" outlines, plain "outlines" where items show through each other, or "points".
 function Preview:Detail()
-    local count = self.plan and #self.plan.items or 0
-    if self.pointMode or self.quality == "points" or count > OUTLINE_ITEMS then return "points" end
+    if self.pointMode or self.quality == "points" then return "points" end
+    local count = self:EdgeCount()
+    if count > OUTLINE_EDGES then return "points" end
     local slow = self.slowFrom and self.slowFrom.view == self.view and count >= self.slowFrom.count
-    return (self.quality == "simplified" or count > HIDDEN_ITEMS or slow) and "outlines" or "hidden"
+    return (self.quality == "simplified" or count > HIDDEN_EDGES or slow) and "outlines" or "hidden"
+end
+
+-- Each item's outline parts, kept until the plan changes.
+function Preview:Outlines(item)
+    local plan = self.plan
+    if self.outlinePlan ~= plan then self.outlinePlan, self.outlineCache, self.edgeCount = plan, {}, nil end
+    local key = item.item or false
+    if not self.outlineCache[key] then self.outlineCache[key] = outlines(plan, item) end
+    return self.outlineCache[key]
+end
+
+-- Drawing time follows the number of edges more than the number of items.
+function Preview:EdgeCount()
+    local plan = self.plan
+    if not plan then return 0 end
+    if self.outlinePlan == plan and self.edgeCount then return self.edgeCount end
+    local count, perItem = 0, {}
+    for _, item in ipairs(plan.items) do
+        local key = item.item or false
+        if not perItem[key] then
+            perItem[key] = 0
+            for _, part in ipairs(self:Outlines(item)) do perItem[key] = perItem[key] + #part.edges end
+        end
+        count = count + perItem[key]
+    end
+    self.edgeCount = count
+    return count
 end
 
 -- Big plans redraw on a later frame, so changes that come quickly get drawn together.
 function Preview:Draw()
     local plan = self.plan
-    local light = self:Detail() == "points" or self.quality == "off" or not plan or #plan.items < BUSY_ITEMS
+    local light = self:Detail() == "points" or self.quality == "off" or not plan or self:EdgeCount() < BUSY_EDGES
     if self.compact or light and not self.slow then
         self:Render()
     else
@@ -140,9 +168,9 @@ function Preview:Render()
     local detail, started = self:Detail(), debugprofilestop()
     self:Paint()
     local cost = debugprofilestop() - started
-    -- On a slow PC, full outlines become simplified for this shape from this item count up.
+    -- On a slow PC, full outlines become simplified for this shape from this edge count up.
     if detail == "hidden" and cost > SLOW_DRAW and self.plan then
-        self.slowFrom = { view = self.view, count = #self.plan.items }
+        self.slowFrom = { view = self.view, count = self:EdgeCount() }
     end
     self.slow = cost > SLOW_DRAW
     -- A slow draw also waits twice as long as it took.
@@ -184,6 +212,7 @@ end
 
 function Preview:SetPlan(plan, points, view)
     local changed = view ~= self.view
+    if (plan and plan.decorID) ~= (self.plan and self.plan.decorID) then self.framing = nil end
     self.plan, self.pointMode, self.view = plan, points, view
     if changed then self:ResetView() else self:Draw() end
 end
@@ -258,22 +287,26 @@ function Preview:Paint()
     local shapes, floor = {}, nil
     for _, item in ipairs(items) do
         local center = { item.x, item.y, item.z }
-        local drawn = { center = project(center), source = item == source, look = looks[item], scale = item.scale }
-        include(center, drawn.center, drawn.source)
-        if not pointMode then
-            local vertices, edges, faces = outline(plan, item)
-            drawn.edges, drawn.faces = edges, faces
-            for _, vertex in ipairs(vertices or {}) do
-                local offset = MHT.Rotation.Apply(item.rotation,
-                    { x = vertex.x * item.scale, y = vertex.y * item.scale, z = vertex.z * item.scale })
-                local point = { item.x + offset.x, item.y + offset.y, item.z + offset.z }
-                local p = project(point)
-                drawn[#drawn + 1] = p
-                include(point, p, drawn.source)
-                if item == source then floor = math.min(floor or math.huge, point[3]) end
+        local projected = project(center)
+        include(center, projected, item == source)
+        if pointMode then
+            shapes[#shapes + 1] = { center = projected, source = item == source, look = looks[item], scale = item.scale }
+        else
+            for _, part in ipairs(self:Outlines(item)) do
+                local drawn = { center = projected, source = item == source, look = looks[item], scale = item.scale,
+                    edges = part.edges, faces = part.faces }
+                for _, vertex in ipairs(part.vertices) do
+                    local offset = MHT.Rotation.Apply(item.rotation,
+                        { x = vertex.x * item.scale, y = vertex.y * item.scale, z = vertex.z * item.scale })
+                    local point = { item.x + offset.x, item.y + offset.y, item.z + offset.z }
+                    local p = project(point)
+                    drawn[#drawn + 1] = p
+                    include(point, p, drawn.source)
+                    if item == source then floor = math.min(floor or math.huge, point[3]) end
+                end
+                shapes[#shapes + 1] = drawn
             end
         end
-        shapes[#shapes + 1] = drawn
     end
 
     local framing = not self.compact and self.framing

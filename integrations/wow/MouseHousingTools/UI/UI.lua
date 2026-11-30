@@ -7,6 +7,12 @@ local Colors = Theme.Colors
 function UI.Surface(parent, width, height, skin)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetSize(width, height)
+    if skin == "window" or skin == "deep" then
+        local background = frame:CreateTexture(nil, "BACKGROUND", nil, -1)
+        background:SetPoint("TOPLEFT", 8, -8)
+        background:SetPoint("BOTTOMRIGHT", -8, 8)
+        background:SetColorTexture(0.04, 0.07, 0.09, 0.95)
+    end
     Theme.Skin(frame, skin or "panel")
     return frame
 end

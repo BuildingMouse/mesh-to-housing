@@ -20,6 +20,7 @@ Shapes\Rhombicosidodecahedron.lua
 Shapes\ModelLibrary.lua
 Items\ItemProfiles.lua
 Items\RotationAxes.lua
+Items\BuildingBlocks.lua
 Items\ItemCatalog.lua
 Placement\Housing.lua
 Placement\Maneuver.lua

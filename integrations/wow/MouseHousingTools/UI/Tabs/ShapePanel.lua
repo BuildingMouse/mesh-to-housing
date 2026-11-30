@@ -6,7 +6,7 @@ MHT.ShapePanel = ShapePanel
 -- Settings for the Shapes tab. Each shape has a section of rows, with buttons
 -- above sliders. Rows that don't apply are hidden and the rest close up.
 
-local FIRST_ROW, CHOICE_HEIGHT, SLIDER_HEIGHT = 228, 38, 34
+local FIRST_ROW, CHOICE_HEIGHT, SLIDER_HEIGHT = 282, 38, 34
 local COUNT_LABELS = { arch = "Item count (even)" }
 
 local function tidy(number)
@@ -17,6 +17,9 @@ function ShapePanel.New(window, container, parent)
     local self = setmetatable({ window = window, container = container, controls = {}, inputs = {}, sections = {} },
         ShapePanel)
     local UI, settings, width = MHT.UI, window.settings, container.width
+    if window.uiState.shapeItemID ~= nil and not MHT.ItemProfiles.Dimensions(window.uiState.shapeItemID) then
+        window.uiState.shapeItemID = nil
+    end
     local function current() return settings[settings.shape] end
     local function changed() window:Refresh() end
     local function track(control, key)
@@ -42,19 +45,28 @@ function ShapePanel.New(window, container, parent)
     end))
     UI.Rule(frame, 74, width)
     UI.Heading(frame, "Items", 0, 88, width)
-    self.countLabel = UI.Text(frame, "Item count", 0, 120, 200)
-    track(UI.NumberBox(frame, width - 72, 112, 72, 0, function(value)
+    self.useSelected = track(UI.Check(frame, "Use selected item", 0, 110, window.uiState.shapeItemID ~= nil, function()
+        self:ToggleSelectedItem()
+        self.useSelected:SetChecked(window.uiState.shapeItemID ~= nil)
+    end))
+    self.useSelected:SetLabelWidth(width - 27)
+    UI.Tooltip(self.useSelected, "Use selected item",
+        "Select an item in Advanced mode to preview its shape and size. This applies to every shape. Turn off to use the default item.")
+    self.itemName = UI.Muted(frame, "", 27, 136, width - 27)
+    self.itemName:SetHeight(28)
+    self.countLabel = UI.Text(frame, "Item count", 0, 174, 200)
+    track(UI.NumberBox(frame, width - 72, 166, 72, 0, function(value)
         if settings.shape == "arch" then value = value - value % 2 end
         current().count = value
         changed()
     end, { 2, 300, integer = true }), "count")
-    range(frame, "scale", "Item size (%)", 146, 20, 200, 1, function(value) current().scale = value / 100; changed() end)
-    UI.Rule(frame, 190, width)
+    range(frame, "scale", "Item size (%)", 200, 20, 200, 1, function(value) current().scale = value / 100; changed() end)
+    UI.Rule(frame, 244, width)
 
     local function section(id, title)
         local fields = CreateFrame("Frame", nil, frame)
         fields:SetAllPoints(frame)
-        UI.Heading(fields, title, 0, 204, width)
+        UI.Heading(fields, title, 0, 258, width)
         self.sections[id] = { id = id, frame = fields, rows = {} }
         return self.sections[id]
     end
@@ -175,9 +187,47 @@ end
 function ShapePanel:Plan()
     local window = self.window
     local shape = MHT.Layout.Shapes[window.settings.shape]
-    local dimensions, reason = MHT.ItemProfiles.Dimensions(shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID)
+    local selected = window.uiState.shapeItemID
+    local decorID = selected or shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID
+    local dimensions, reason = MHT.ItemProfiles.Dimensions(decorID)
     if not dimensions then return nil, reason end
-    return MHT.Layout.Build(window.settings, dimensions)
+    local plan
+    plan, reason = MHT.Layout.Build(window.settings, dimensions)
+    if plan then plan.decorID, plan.requires = decorID, selected end
+    return plan, reason
+end
+
+function ShapePanel:SelectedItem()
+    if MHT.Housing:Active() then return MHT.Housing:Selected() end
+end
+
+function ShapePanel:CaptureSelected(item)
+    if not item or not item.decorID then return nil, "Select an item in Advanced mode first." end
+    local dimensions = MHT.ItemProfiles.Dimensions(item.decorID)
+    if not dimensions then return nil, "This item has no known preview size. The preview item has not changed." end
+    self.window.uiState.shapeItemID = item.decorID
+    return true
+end
+
+function ShapePanel:ToggleSelectedItem()
+    if self.window:Locked() then return end
+    if self.window.uiState.shapeItemID then
+        self.window.uiState.shapeItemID = nil
+    else
+        local ok, reason = self:CaptureSelected(self:SelectedItem())
+        if not ok then self.window:SetStatus(reason); return end
+    end
+    self.window:Refresh()
+end
+
+function ShapePanel:WatchSelection()
+    local item = self:SelectedItem()
+    local decorID = item and item.decorID
+    if decorID == self.lastSelectionID then return end
+    self.lastSelectionID = decorID
+    if not self.window.uiState.shapeItemID or not decorID or decorID == self.window.uiState.shapeItemID then return end
+    local ok, reason = self:CaptureSelected(item)
+    if ok then self.window:Refresh() else self.window:SetStatus(reason) end
 end
 
 function ShapePanel:Reset()
@@ -219,6 +269,13 @@ end
 function ShapePanel:Refresh()
     local settings, inputs = self.window.settings, self.inputs
     local values = settings[settings.shape]
+    local shape = MHT.Layout.Shapes[settings.shape]
+    local selected = self.window.uiState.shapeItemID
+    local decorID = selected or shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID
+    local profile = MHT.ItemProfiles.Logged(decorID)
+    self.useSelected:SetChecked(selected ~= nil)
+    local name = MHT.Housing:ItemName(decorID) or profile.name or ("Decor item " .. decorID)
+    self.itemName:SetText((selected and "" or "Default: ") .. name)
     self.shapePicker:SetValue(settings.shape)
     self.countLabel:SetText(COUNT_LABELS[settings.shape] or "Item count")
     for id, fields in pairs(self.sections) do

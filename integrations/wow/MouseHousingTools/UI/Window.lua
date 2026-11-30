@@ -547,6 +547,9 @@ function Window:UpdateControls()
 end
 
 function Window:Update(elapsed)
+    if self.mode == "shapes" and self.frame:IsShown() and not self:Locked() then
+        self.settingsPanel.sections.shapes:WatchSelection()
+    end
     self:WatchCamera()
     self.notices:Update(elapsed)
     local placement = self.placement
