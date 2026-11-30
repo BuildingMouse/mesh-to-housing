@@ -134,7 +134,8 @@ end
 function Placement:UseSource(item)
     local required = self.plan.requires
     if required and item.decorID ~= required then
-        local name = MHT.ItemProfiles.Logged(required).name or ("decor item " .. required)
+        local name = MHT.Housing:ItemName(required) or MHT.ItemProfiles.Logged(required).name
+            or ("decor item " .. required)
         return nil, "Use " .. name .. " for this model."
     end
     self.source = item

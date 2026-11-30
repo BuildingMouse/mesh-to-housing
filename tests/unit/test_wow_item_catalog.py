@@ -46,7 +46,8 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
     assert list(state['ItemCatalog'][23559]['dimensions'].values()) == [.8, .8, 1.8]
     assert profile['geometry']['dimensions'][1] != 2
     assert len(list(state['ItemCatalog'].keys())) == 2551
-    assert all('dnt' not in entry['name'].casefold() for entry in state['ItemCatalog'].values())
+    assert state['ItemCatalog'][494]['name'] is None
+    assert state['ItemCatalog'][23553]['name'] == 'Small Wooden Floor Tile'
     assert len(list(state['BuildingBlocks'].keys())) == 12
     assert [key for key, block in state['BuildingBlocks'].items() if block['pivots']] == [23553]
     assert state['ItemCatalog'][494]['pivots'] is None
@@ -272,7 +273,8 @@ def test_effect_filter_changes_invalidate_cache_and_restore_matching_source_mesh
 def test_lua_output_keeps_only_what_the_addon_reads_and_writes_boxes_as_corners():
     entry = {'name': 'Test box', **MeshApproximator().approximate(trimesh.creation.box((4, 3, 2)))}
     written = builder.lua_entry(entry)
-    assert set(written) == {'name', 'dimensions', 'parts'}
+    assert set(written) == {'dimensions', 'parts'}
+    assert builder.lua_entry({**entry, 'dimensions': [4.074892, 4.184e-05, 1]})['dimensions'] == [4.075, 4.184e-05, 1]
     assert written['parts'] == [{'box': [-.5, -.5, -.5, .5, .5, .5]}]
     turned = np.asarray(entry['parts'][0]['vertices']) @ trimesh.transformations.rotation_matrix(.3, [0, 0, 1])[:3, :3].T
     part = builder.lua_part({'vertices': (turned / 3).tolist(), 'faces': entry['parts'][0]['faces']})

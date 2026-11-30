@@ -274,7 +274,8 @@ function ShapePanel:Refresh()
     local decorID = selected or shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID
     local profile = MHT.ItemProfiles.Logged(decorID)
     self.useSelected:SetChecked(selected ~= nil)
-    self.itemName:SetText((selected and "" or "Default: ") .. (profile.name or ("Decor item " .. decorID)))
+    local name = MHT.Housing:ItemName(decorID) or profile.name or ("Decor item " .. decorID)
+    self.itemName:SetText((selected and "" or "Default: ") .. name)
     self.shapePicker:SetValue(settings.shape)
     self.countLabel:SetText(COUNT_LABELS[settings.shape] or "Item count")
     for id, fields in pairs(self.sections) do

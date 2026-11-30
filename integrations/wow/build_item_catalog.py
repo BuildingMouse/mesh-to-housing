@@ -209,9 +209,11 @@ def lua_part(part):
     return {'vertices': [[short(v) for v in vertex] for vertex in vertices], 'faces': part['faces']}
 
 
-# The addon only reads these, so the rest stays in the review data.
+# The addon only reads these, so the rest stays in the review data. Names come from the game.
 def lua_entry(entry):
-    return {'name': entry['name'], 'dimensions': entry['dimensions'], 'parts': [lua_part(p) for p in entry['parts']]}
+    # Significant digits rather than decimals, so flat decals keep a size.
+    dimensions = [float(format(v, '.4g')) for v in entry['dimensions']]
+    return {'dimensions': dimensions, 'parts': [lua_part(p) for p in entry['parts']]}
 
 
 def write_lua(path, entries, settings, groups):
@@ -240,7 +242,6 @@ def write_lua(path, entries, settings, groups):
                   '        profile.buildingBlock = group.id', '        catalog[decorID] = profile',
                   '    end', 'end', '', 'for decorID, geometry in pairs(items) do',
                   '    local profile = catalog[decorID] or {}',
-                  '    profile.name = profile.name or geometry.name',
                   '    profile.dimensions = profile.dimensions or geometry.dimensions',
                   '    profile.geometry = geometry', '    catalog[decorID] = profile', 'end', ''])
     path.parent.mkdir(parents=True, exist_ok=True)

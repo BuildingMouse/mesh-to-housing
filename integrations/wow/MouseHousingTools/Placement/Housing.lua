@@ -38,6 +38,13 @@ function API:PendingInfo()
     return C_HousingBasicMode.GetSelectedDecorInfo()
 end
 
+-- The game's name for a decor item, in the player's language, once the game has it.
+function API:ItemName(decorID)
+    if not self:Available() then return end
+    local entry = C_HousingCatalog.GetCatalogEntryInfo({ entryType = Enum.HousingCatalogEntryType.Decor, recordID = decorID })
+    return entry and entry.name
+end
+
 function API.DyeKey(slots)
     local values = {}
     for _, slot in ipairs(slots or {}) do
