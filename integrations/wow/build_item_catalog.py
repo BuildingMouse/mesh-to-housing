@@ -193,6 +193,27 @@ def validate_entries(entries):
             raise ValueError(f'Invalid dimensions or edge count for decor {decor_id}')
 
 
+BOX_CORNERS = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)])
+
+
+def short(value):
+    return round(float(value), 4) + 0.0
+
+
+def lua_part(part):
+    vertices = np.asarray(part['vertices'], dtype=float)
+    low, high = vertices.min(axis=0), vertices.max(axis=0)
+    corners = low + BOX_CORNERS * (high - low)
+    if len(vertices) == 8 and all(np.abs(vertices - corner).sum(axis=1).min() < 1e-6 for corner in corners):
+        return {'box': [short(v) for v in (*low, *high)]}
+    return {'vertices': [[short(v) for v in vertex] for vertex in vertices], 'faces': part['faces']}
+
+
+# The addon only reads these, so the rest stays in the review data.
+def lua_entry(entry):
+    return {'name': entry['name'], 'dimensions': entry['dimensions'], 'parts': [lua_part(p) for p in entry['parts']]}
+
+
 def write_lua(path, entries, settings, groups):
     entries = {decor_id: entry for decor_id, entry in entries.items() if not is_dnt(entry['name'])}
     validate_entries(entries)
@@ -210,7 +231,7 @@ def write_lua(path, entries, settings, groups):
         for start in range(0, len(section), 32):
             lines.extend(['do', '    local function load()'])
             for decor_id, entry in section[start:start + 32]:
-                lines.append(f'        items[{decor_id}] = {lua(entry)}')
+                lines.append(f'        items[{decor_id}] = {lua(lua_entry(entry))}')
             lines.extend(['    end', '    load()', 'end', ''])
     lines.extend(['local catalog = {}', 'MHT.ItemCatalog = catalog',
                   'for _, group in ipairs(MHT.BuildingBlockGroups) do',

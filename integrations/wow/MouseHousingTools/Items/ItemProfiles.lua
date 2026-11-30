@@ -83,6 +83,23 @@ function ItemProfiles.Outline(profile)
     return vertices, edges, faces
 end
 
+-- Box parts are stored as their low and high corners and share these faces.
+local BOX_FACES = { { 5, 1, 3, 7 }, { 6, 2, 1, 5 }, { 8, 6, 5, 7 }, { 3, 1, 2, 4 }, { 7, 3, 4, 8 }, { 4, 2, 6, 8 } }
+
+local function partPoints(part)
+    local box = part.box
+    if not box then return part.vertices, part.faces end
+    local points = {}
+    for i = 0, 7 do
+        points[i + 1] = {
+            math.floor(i / 4) % 2 == 0 and box[1] or box[4],
+            math.floor(i / 2) % 2 == 0 and box[2] or box[5],
+            i % 2 == 0 and box[3] or box[6],
+        }
+    end
+    return points, BOX_FACES
+end
+
 function ItemProfiles.Outlines(profile)
     local d = profile and profile.dimensions
     if not d then return {} end
@@ -93,10 +110,11 @@ function ItemProfiles.Outlines(profile)
     local outlines = {}
     for _, part in ipairs(profile.geometry.parts) do
         local vertices, edges, seen = {}, {}, {}
-        for _, p in ipairs(part.vertices) do
+        local points, faces = partPoints(part)
+        for _, p in ipairs(points) do
             vertices[#vertices + 1] = { x = p[1] * d[1], y = p[2] * d[2], z = p[3] * d[3] }
         end
-        for _, face in ipairs(part.faces) do
+        for _, face in ipairs(faces) do
             for i, a in ipairs(face) do
                 local b = face[i % #face + 1]
                 local key = math.min(a, b) .. ":" .. math.max(a, b)
@@ -106,7 +124,7 @@ function ItemProfiles.Outlines(profile)
                 end
             end
         end
-        outlines[#outlines + 1] = { vertices = vertices, edges = edges, faces = part.faces }
+        outlines[#outlines + 1] = { vertices = vertices, edges = edges, faces = faces }
     end
     return outlines
 end

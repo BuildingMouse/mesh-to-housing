@@ -267,3 +267,27 @@ def test_effect_filter_changes_invalidate_cache_and_restore_matching_source_mesh
     with np.load(review / 'models/42.npz') as source:
         assert np.ptp(source['vertices'][:, 0]) == 1
 
+
+
+def test_lua_output_keeps_only_what_the_addon_reads_and_writes_boxes_as_corners():
+    entry = {'name': 'Test box', **MeshApproximator().approximate(trimesh.creation.box((4, 3, 2)))}
+    written = builder.lua_entry(entry)
+    assert set(written) == {'name', 'dimensions', 'parts'}
+    assert written['parts'] == [{'box': [-.5, -.5, -.5, .5, .5, .5]}]
+    turned = np.asarray(entry['parts'][0]['vertices']) @ trimesh.transformations.rotation_matrix(.3, [0, 0, 1])[:3, :3].T
+    part = builder.lua_part({'vertices': (turned / 3).tolist(), 'faces': entry['parts'][0]['faces']})
+    assert set(part) == {'vertices', 'faces'}
+    assert all(value == round(value, 4) for vertex in part['vertices'] for value in vertex)
+
+
+def test_box_parts_outline_like_the_same_box_written_out():
+    runtime, state = load_catalog()
+    outlines = state['ItemProfiles']['Outlines']
+    box = runtime.eval('{ dimensions = { 2, 4, 6 }, geometry = { parts = { { box = { -.5, -.5, -.5, .5, .25, .5 } } } } }')
+    corners = [[x, y, z] for x in (-.5, .5) for y in (-.5, .25) for z in (-.5, .5)]
+    faces = [[5, 1, 3, 7], [6, 2, 1, 5], [8, 6, 5, 7], [3, 1, 2, 4], [7, 3, 4, 8], [4, 2, 6, 8]]
+    full = runtime.eval('function(v, f) return { dimensions = { 2, 4, 6 }, geometry = { parts = { { vertices = v, faces = f } } } } end')(
+        runtime.table_from([runtime.table_from(c) for c in corners]), runtime.table_from([runtime.table_from(f) for f in faces]))
+    a, b = outlines(box)[1], outlines(full)[1]
+    assert [dict(v.items()) for v in a['vertices'].values()] == [dict(v.items()) for v in b['vertices'].values()]
+    assert len(a['edges']) == len(b['edges']) == 12
