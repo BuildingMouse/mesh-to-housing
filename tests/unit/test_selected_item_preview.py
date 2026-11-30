@@ -162,3 +162,20 @@ def test_switching_items_refits_the_preview_without_resetting_the_camera(harness
         preview:SetPlan({ decorID = 11160 })
         assert(preview.framing == framing)
     ''', h)
+
+
+@pytest.mark.parametrize('decor_id, count, detail', [
+    (23553, 30, 'hidden'), (11160, 30, 'outlines'), (23553, 80, 'outlines'), (11160, 80, 'points')])
+def test_preview_detail_follows_outline_edges_not_item_count(harness, decor_id, count, detail):
+    _, h = harness
+    window, panel, state = h['window'], h['panel'], h['m']
+    window['settings']['shape'] = 'circle'
+    window['settings']['circle']['count'] = count
+    h['Select'](h, decor_id)
+    panel['ToggleSelectedItem'](panel)
+    plan = window['plan']
+    preview = state['Preview']
+    shown = harness[0].eval('function(Preview, plan) return setmetatable({ plan = plan, quality = "full" }, Preview) end')(
+        preview, plan)
+    assert len(plan['items']) == count
+    assert shown['Detail'](shown) == detail

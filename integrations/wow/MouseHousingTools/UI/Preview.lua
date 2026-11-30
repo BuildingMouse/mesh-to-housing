@@ -8,12 +8,13 @@ MHT.Preview = Preview
 local SOURCE_OPACITY, SEAM_OPACITY = 0.12, 0.3
 local PILE_DOT = 10
 local MIN_ZOOM, MAX_ZOOM = 0.2, 8
--- Past this many items, outlines redraw at most this often, in seconds.
-local BUSY_ITEMS, BUSY_INTERVAL = 15, 0.15
+-- Past this many outline edges, outlines redraw at most this often, in seconds.
+local BUSY_EDGES, BUSY_INTERVAL = 180, 0.15
 -- A draw slower than this, in milliseconds, makes the preview draw less.
 local SLOW_DRAW = 30
--- Past these item counts, full quality drops hidden lines, then outlines.
-local HIDDEN_ITEMS, OUTLINE_ITEMS = 50, 150
+-- Past these many outline edges, full quality drops hidden lines, then outlines.
+-- A box has 12, so these match 50 and 150 boxes.
+local HIDDEN_EDGES, OUTLINE_EDGES = 600, 1800
 
 -- Each kind of plan starts from its own angle.
 local VIEWS = {
@@ -112,16 +113,44 @@ end
 
 -- "hidden" outlines, plain "outlines" where items show through each other, or "points".
 function Preview:Detail()
-    local count = self.plan and #self.plan.items or 0
-    if self.pointMode or self.quality == "points" or count > OUTLINE_ITEMS then return "points" end
+    if self.pointMode or self.quality == "points" then return "points" end
+    local count = self:EdgeCount()
+    if count > OUTLINE_EDGES then return "points" end
     local slow = self.slowFrom and self.slowFrom.view == self.view and count >= self.slowFrom.count
-    return (self.quality == "simplified" or count > HIDDEN_ITEMS or slow) and "outlines" or "hidden"
+    return (self.quality == "simplified" or count > HIDDEN_EDGES or slow) and "outlines" or "hidden"
+end
+
+-- Each item's outline parts, kept until the plan changes.
+function Preview:Outlines(item)
+    local plan = self.plan
+    if self.outlinePlan ~= plan then self.outlinePlan, self.outlineCache, self.edgeCount = plan, {}, nil end
+    local key = item.item or false
+    if not self.outlineCache[key] then self.outlineCache[key] = outlines(plan, item) end
+    return self.outlineCache[key]
+end
+
+-- Drawing time follows the number of edges more than the number of items.
+function Preview:EdgeCount()
+    local plan = self.plan
+    if not plan then return 0 end
+    if self.outlinePlan == plan and self.edgeCount then return self.edgeCount end
+    local count, perItem = 0, {}
+    for _, item in ipairs(plan.items) do
+        local key = item.item or false
+        if not perItem[key] then
+            perItem[key] = 0
+            for _, part in ipairs(self:Outlines(item)) do perItem[key] = perItem[key] + #part.edges end
+        end
+        count = count + perItem[key]
+    end
+    self.edgeCount = count
+    return count
 end
 
 -- Big plans redraw on a later frame, so changes that come quickly get drawn together.
 function Preview:Draw()
     local plan = self.plan
-    local light = self:Detail() == "points" or self.quality == "off" or not plan or #plan.items < BUSY_ITEMS
+    local light = self:Detail() == "points" or self.quality == "off" or not plan or self:EdgeCount() < BUSY_EDGES
     if self.compact or light and not self.slow then
         self:Render()
     else
@@ -139,9 +168,9 @@ function Preview:Render()
     local detail, started = self:Detail(), debugprofilestop()
     self:Paint()
     local cost = debugprofilestop() - started
-    -- On a slow PC, full outlines become simplified for this shape from this item count up.
+    -- On a slow PC, full outlines become simplified for this shape from this edge count up.
     if detail == "hidden" and cost > SLOW_DRAW and self.plan then
-        self.slowFrom = { view = self.view, count = #self.plan.items }
+        self.slowFrom = { view = self.view, count = self:EdgeCount() }
     end
     self.slow = cost > SLOW_DRAW
     -- A slow draw also waits twice as long as it took.
@@ -255,7 +284,7 @@ function Preview:Paint()
             world.low[a], world.high[a] = math.min(world.low[a], vertex[a]), math.max(world.high[a], vertex[a])
         end
     end
-    local shapes, floor, cached = {}, nil, {}
+    local shapes, floor = {}, nil
     for _, item in ipairs(items) do
         local center = { item.x, item.y, item.z }
         local projected = project(center)
@@ -263,9 +292,7 @@ function Preview:Paint()
         if pointMode then
             shapes[#shapes + 1] = { center = projected, source = item == source, look = looks[item], scale = item.scale }
         else
-            local key = item.item or false
-            if not cached[key] then cached[key] = outlines(plan, item) end
-            for _, part in ipairs(cached[key]) do
+            for _, part in ipairs(self:Outlines(item)) do
                 local drawn = { center = projected, source = item == source, look = looks[item], scale = item.scale,
                     edges = part.edges, faces = part.faces }
                 for _, vertex in ipairs(part.vertices) do
