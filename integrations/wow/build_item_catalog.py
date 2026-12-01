@@ -215,8 +215,11 @@ def lua_part(part):
 
 # The addon only reads these, so the rest stays in the review data. Names come from the game.
 def lua_entry(entry):
-    dimensions = [float(format(v, '.4g')) for v in entry['dimensions']]
-    return {'dimensions': dimensions, 'parts': [lua_part(p) for p in entry['parts']]}
+    width, depth, height = entry['dimensions']
+    dimensions = [float(format(v, '.4g')) for v in (depth, width, height)]
+    parts = [{'vertices': [[y, -x, z] for x, y, z in part['vertices']], 'faces': part['faces']}
+             for part in entry['parts']]
+    return {'dimensions': dimensions, 'parts': [lua_part(p) for p in parts]}
 
 def packed(entry):
     fields = [' '.join(lua(v) for v in entry['dimensions'])]
