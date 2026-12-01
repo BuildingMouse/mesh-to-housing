@@ -282,12 +282,25 @@ def test_lua_output_keeps_only_what_the_addon_reads_and_writes_boxes_as_corners(
     entry = {'name': 'Test box', **MeshApproximator().approximate(trimesh.creation.box((4, 3, 2)))}
     written = builder.lua_entry(entry)
     assert set(written) == {'dimensions', 'parts'}
-    assert builder.lua_entry({**entry, 'dimensions': [4.074892, 4.184e-05, 1]})['dimensions'] == [4.075, 4.184e-05, 1]
+    assert builder.lua_entry({**entry, 'dimensions': [4.074892, 4.184e-05, 1]})['dimensions'] == [4.184e-05, 4.075, 1]
     assert written['parts'] == [{'box': [-.5, -.5, -.5, .5, .5, .5]}]
     turned = np.asarray(entry['parts'][0]['vertices']) @ trimesh.transformations.rotation_matrix(.3, [0, 0, 1])[:3, :3].T
     part = builder.lua_part({'vertices': (turned / 3).tolist(), 'faces': entry['parts'][0]['faces']})
     assert set(part) == {'vertices', 'faces'}
     assert all(value == round(value, 4) for vertex in part['vertices'] for value in vertex)
+
+
+def test_items_turn_from_facing_plus_x_to_facing_minus_y():
+    # A wide, shallow item whose front half is a low step along +X, the way WoW models face.
+    entry = {'dimensions': [1, 2, 3], 'parts': [
+        {'vertices': [[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)],
+         'faces': [[1, 2, 4, 3]]},
+        {'vertices': [[x, y, z] for x in (.25, .5) for y in (-.5, .5) for z in (-.5, 0)],
+         'faces': [[1, 2, 4, 3]]}]}
+    written = builder.lua_entry(entry)
+    assert written['dimensions'] == [2, 1, 3], 'Width and depth swap'
+    assert written['parts'][0] == {'box': [-.5, -.5, -.5, .5, .5, .5]}
+    assert written['parts'][1] == {'box': [-.5, -.5, -.5, .5, -.25, 0]}, 'The front ends up toward -Y'
 
 
 def test_box_parts_outline_like_the_same_box_written_out():
