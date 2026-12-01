@@ -45,6 +45,7 @@ Dev\CornerTest.lua
 Dev\Calibration.lua
 Dev\ResizeCalibration.lua
 Dev\InputLog.lua
+Dev\ShiftSpeedTest.lua
 UI\Theme.lua
 UI\UI.lua
 UI\Rooms.lua
@@ -69,5 +70,6 @@ UI\Dev\CornerTestPanel.lua
 UI\Dev\TestFiguresPanel.lua
 UI\Dev\ResizeTestPanel.lua
 UI\Dev\TransformTestPanel.lua
+UI\Dev\ShiftSpeedPanel.lua
 UI\Dev\DeveloperWindow.lua
 Init.lua
