@@ -551,6 +551,9 @@ function Window:Update(elapsed)
         self.settingsPanel.sections.shapes:WatchSelection()
     end
     self:WatchCamera()
+    for _, motion in ipairs({ self.placement.motion, self.mover.motion }) do
+        if motion:TakeUnsteady() then self.notices:ShowShiftWarning() end
+    end
     self.notices:Update(elapsed)
     local placement = self.placement
     self.notices:ShowCursorSpot(placement.cursorAway and placement.cursor, placement.returnHold ~= nil)

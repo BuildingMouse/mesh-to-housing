@@ -12,6 +12,7 @@ local MOTION_DEFAULTS = { rotate = MHT.Motion.StandardProfile.rotate, firstRotat
 local TAB_STATUS = {
     capture = "Select an item in Advanced mode, then Start to capture movement keys.",
     corners = "Run a named test, click the tile, then corners 1, 2, 3, 4. Restore the starting layout between cases.",
+    shift = "Deselect, press Start, then hover an item and keep still.",
 }
 
 function DeveloperWindow.New(window)
@@ -50,6 +51,7 @@ function DeveloperWindow.New(window)
         capture = UI.Button(frame, "Movement capture", 146, 46, 145, function() self:Open("capture") end),
         calibration = UI.Button(frame, "Calibrate", 299, 46, 120, function() self:Open("calibration") end),
         corners = UI.Button(frame, "Corner test", 427, 46, 120, function() self:Open("corners") end),
+        shift = UI.Button(frame, "Shift speed", 555, 46, 120, function() self:Open("shift") end),
     }
     UI.Rule(frame, 560, 810)
     self.status = UI.Muted(frame, "", 18, 576, 774)
@@ -80,6 +82,12 @@ function DeveloperWindow.New(window)
         if not self.calibration or not self.calibration:Busy() then self:SetStatus(message) end
         window:UpdateControls()
     end)
+    uiState.shiftTest = uiState.shiftTest or {}
+    self.shiftTest = MHT.ShiftSpeedTest.New(MHT.Housing, window.placement, function(message)
+        self:SetStatus(message)
+        window:UpdateControls()
+    end)
+    self.shiftPanel = MHT.ShiftSpeedPanel.New(frame, uiState.shiftTest, function() self:StartShiftTest() end, finish)
     self.calibration = MHT.CalibrationPanel.New(frame, MHT.Housing, self.capture, uiState.calibration,
         function() self:StartCalibration() end, function(message)
             self:SetStatus(message)
@@ -101,6 +109,7 @@ end
 
 function DeveloperWindow:Busy()
     return self.capture:Busy() or self.calibration:Busy() or self.corners:Busy() or self.transform:Busy()
+        or self.shiftTest:Busy()
 end
 
 function DeveloperWindow:Open(tab)
@@ -122,6 +131,7 @@ function DeveloperWindow:ShowTab()
     self.capture.frame:SetShown(tab == "capture")
     self.calibration.frame:SetShown(tab == "calibration")
     self.corners.frame:SetShown(tab == "corners")
+    self.shiftPanel.frame:SetShown(tab == "shift")
     if tab == "corners" then self.corners:Refresh(true) end
 end
 
@@ -147,7 +157,7 @@ end
 
 function DeveloperWindow:UpdateControls(placementBusy, busy)
     local capturing, calibrating, cornering = self.capture:Busy(), self.calibration:Busy(), self.corners:Busy()
-    placementBusy = placementBusy or self.transform:Busy()
+    placementBusy = placementBusy or self.transform:Busy() or self.shiftTest:Busy()
     self.capture:SetBlocked(placementBusy or calibrating or cornering)
     self.calibration:SetBlocked(placementBusy or cornering or (capturing and not calibrating))
     self.corners:SetBlocked(placementBusy or calibrating or capturing)
@@ -160,6 +170,7 @@ function DeveloperWindow:UpdateControls(placementBusy, busy)
         button:SetSelected(self.testCase == id)
     end
     self.transformTest:SetBlocked(busy)
+    self.shiftPanel:SetBlocked(busy)
     self.figures:SetBlocked(busy, self.window.placement:Ready())
     self.resizeTest:Refresh(busy)
 end
@@ -170,6 +181,7 @@ function DeveloperWindow:Update(elapsed)
     if self.calibration.resizePanel.controller:Busy() then self.resizeTest:Refresh(true) end
     self.corners:Update(elapsed)
     self.transform:Update(elapsed)
+    self.shiftTest:Update(elapsed)
 end
 
 function DeveloperWindow:OnEvent(event, ...)
@@ -177,6 +189,7 @@ function DeveloperWindow:OnEvent(event, ...)
     self.calibration:OnEvent(event, ...)
     self.corners:OnEvent(event, ...)
     self.transform:OnEvent(event, ...)
+    self.shiftTest:OnEvent(event, ...)
 end
 
 function DeveloperWindow:SetStatus(message)
@@ -192,6 +205,8 @@ end
 function DeveloperWindow:Stop(message)
     if self.transform:Busy() then
         self.transform:Abort(message)
+    elseif self.shiftTest:Busy() then
+        self.shiftTest:Abort(message)
     elseif self.corners:Busy() then
         self.corners:Abort(message)
     elseif self.calibration:Busy() then
@@ -262,6 +277,12 @@ function DeveloperWindow:StartFigureTest()
     local plan, reason = self.figures:Prepare()
     if not plan then self:SetStatus(reason); return end
     self:Run(placement.Prepare, abort, placement, plan)
+end
+
+function DeveloperWindow:StartShiftTest()
+    local test, parts = self.shiftTest, self.window.uiState.shiftTest.parts
+    if not self:CanStart(parts.turn.on) then return end
+    self:Run(test.Start, function(reason) test:Abort(reason) end, test, parts, self:MotionProfile())
 end
 
 function DeveloperWindow:StartCapture()

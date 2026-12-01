@@ -21,6 +21,10 @@ DEFAULT_OUTPUT = ROOT / 'integrations/wow/MouseHousingTools/Items/ItemCatalog.lu
 DEFAULT_BLOCKS = DEFAULT_OUTPUT.with_name('BuildingBlocks.lua')
 ALGORITHM_VERSION = MeshApproximator.version
 
+PILE_ASIDE = {
+    4562,  # Lovely Elven Shelf
+}
+
 
 def is_dnt(name):
     return 'dnt' in name.casefold()
@@ -240,12 +244,15 @@ def write_lua(path, entries, settings, groups):
         lines.extend([f'-- {name}', ''])
         lines.extend(f'items[{decor_id}] = {lua(packed(lua_entry(entry)))}' for decor_id, entry in section)
         lines.append('')
-    lines.extend(['local unpackItem = assert(MHT.ItemProfiles, "Load ItemProfiles.lua before ItemCatalog.lua").Unpack',
+    pile_aside = ','.join(f'[{decor_id}]=true' for decor_id in sorted(PILE_ASIDE) if decor_id in entries)
+    lines.extend(['-- Piles of these items always move copies aside.', f'local pileAside = {{{pile_aside}}}', '',
+                  'local unpackItem = assert(MHT.ItemProfiles, "Load ItemProfiles.lua before ItemCatalog.lua").Unpack',
                   'local catalog = {}', 'MHT.ItemCatalog = catalog', '',
                   'local function withGeometry(profile, decorID)',
                   '    local geometry = unpackItem(items[decorID])',
                   '    profile.dimensions = profile.dimensions or geometry.dimensions',
-                  '    profile.geometry = geometry', '    return profile', 'end', '',
+                  '    profile.geometry = geometry', '    profile.pileAside = pileAside[decorID]', '    return profile',
+                  'end', '',
                   'for _, group in ipairs(MHT.BuildingBlockGroups) do',
                   '    for _, decorID in ipairs(group.items) do',
                   '        local profile = assert(blocks[decorID], "Missing building block profile")',

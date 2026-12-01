@@ -4,15 +4,15 @@ CameraWatch.__index = CameraWatch
 MHT.CameraWatch = CameraWatch
 
 -- Moves follow the camera, so camera use while an item moves or a pile is made breaks the result.
--- This notices mouse drags, Shift and character movement, and turns off the camera and editor keys.
+-- This notices mouse drags and character movement, and turns off the camera and editor keys.
 -- It only listens while it watches, and gives the events and keys back when it stops.
 
 -- What each mode watches. Turning and resizing don't follow the camera, so "keys" only blocks keys.
 -- A capture needs the item keys, so it keeps them.
 local MODES = {
     prepare = { drags = true, walking = true, cameraKeys = true, zoom = true, itemKeys = true },
-    move = { drags = true, shift = true, cameraKeys = true, itemKeys = true },
-    capture = { drags = true, shift = true, cameraKeys = true },
+    move = { drags = true, cameraKeys = true, itemKeys = true },
+    capture = { drags = true, cameraKeys = true },
     keys = { itemKeys = true },
 }
 
@@ -29,10 +29,6 @@ local DRAG_EVENTS = { "PLAYER_STARTED_LOOKING", "PLAYER_STOPPED_LOOKING", "PLAYE
 
 local function now()
     return GetTime and GetTime() or 0
-end
-
-local function shiftDown()
-    return IsShiftKeyDown and IsShiftKeyDown() or false
 end
 
 function CameraWatch.New(api, onUsed, onBlocked)
@@ -87,7 +83,6 @@ function CameraWatch:Start(mode)
         for _, event in ipairs(DRAG_EVENTS) do self.events:RegisterEvent(event) end
     end
     if rules.walking then self.events:RegisterEvent("PLAYER_STARTED_MOVING") end
-    if rules.shift then self.events:RegisterEvent("MODIFIER_STATE_CHANGED") end
     self:BlockKeys(rules)
 end
 
@@ -138,12 +133,7 @@ function CameraWatch:Dragging()
 end
 
 function CameraWatch:Check(ignoring)
-    local rules = self.rules
-    if rules.shift and shiftDown() then
-        self:Used("shift")
-        return
-    end
-    if not rules.drags then return end
+    if not self.rules.drags then return end
     local dragging = self:Dragging()
     if self.mode == "prepare" then
         -- A click can nudge the camera a little, so only a longer press counts.
@@ -191,11 +181,6 @@ function CameraWatch:OnEvent(event, ...)
     if not self.mode then return end
     if event == "PLAYER_STARTED_MOVING" then
         self:Used("character")
-        return
-    end
-    if event == "MODIFIER_STATE_CHANGED" then
-        local key, down = ...
-        if down == 1 and (key == "LSHIFT" or key == "RSHIFT") then self:Used("shift") end
         return
     end
     if event == "PLAYER_STARTED_LOOKING" or event == "PLAYER_STOPPED_LOOKING" then

@@ -107,6 +107,7 @@ end
 function Placement:NextCopy()
     local hovered = self.api:Hovered()
     local newCopy = self:IsNewCopy(hovered)
+    if not self.pile and MHT.ItemProfiles.PileAside(self.source.decorID) then self.pile = "aside" end
     if not self.pile then
         self.detectFrames = self.detectFrames + 1
         if not newCopy and self.detectFrames < PILE_DETECT_FRAMES then return end

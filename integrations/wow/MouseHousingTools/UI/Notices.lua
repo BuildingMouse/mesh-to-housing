@@ -8,6 +8,7 @@ MHT.Notices = Notices
 
 local SHOW_SECONDS = 10
 local CAMERA_RULE = "Don't move the camera while building, and face the same way each time you click an item."
+local SHIFT_WARNING = "Please don't press Shift so often while items move. It makes the build less precise."
 
 function Notices.New()
     local UI = MHT.UI
@@ -42,6 +43,10 @@ function Notices:ShowCameraRule(stage)
     if stage == self.ruleStage then return end
     self.ruleStage = stage
     if stage == "ready" or stage == "building" then self:Show(CAMERA_RULE) end
+end
+
+function Notices:ShowShiftWarning()
+    self:Show(SHIFT_WARNING)
 end
 
 function Notices:Update(elapsed)
