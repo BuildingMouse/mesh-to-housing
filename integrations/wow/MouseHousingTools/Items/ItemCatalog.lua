@@ -2575,6 +2575,9 @@ items[30255] = "13.23 10.62 11.8|-0.5 -0.5 -0.5 -0.5 0.5 -0.5 0.2726 -0.1039 0.5
 items[30834] = "0.369 2.008 2.26|-0.5 -0.5 -0.5 0.5 0.5 0.5"
 items[30835] = "0.369 2.008 2.26|-0.5 -0.5 -0.5 0.5 0.5 0.5"
 
+-- Piles of these items always move copies aside.
+local pileAside = {[4562]=true}
+
 local unpackItem = assert(MHT.ItemProfiles, "Load ItemProfiles.lua before ItemCatalog.lua").Unpack
 local catalog = {}
 MHT.ItemCatalog = catalog
@@ -2583,6 +2586,7 @@ local function withGeometry(profile, decorID)
     local geometry = unpackItem(items[decorID])
     profile.dimensions = profile.dimensions or geometry.dimensions
     profile.geometry = geometry
+    profile.pileAside = pileAside[decorID]
     return profile
 end
 

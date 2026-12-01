@@ -36,6 +36,10 @@ function ItemProfiles.Dimensions(decorID)
     return dimensions
 end
 
+function ItemProfiles.PileAside(decorID)
+    return ItemProfiles.Logged(decorID).pileAside == true
+end
+
 function ItemProfiles.AsideStep(decorID)
     local step = ItemProfiles.Logged(decorID).asideStep or ASIDE_STEP
     return { x = step.x or 0, y = step.y or 0, z = step.z or 0 }
