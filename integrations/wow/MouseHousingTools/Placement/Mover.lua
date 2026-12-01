@@ -8,7 +8,7 @@ MHT.Mover = Mover
 local SAVE_TIMEOUT = 10
 local SPEEDS = { x = "right", y = "forward", z = "up" }
 local BACK = " WoW put the item back where it was."
-local DONT = { camera = "Please don't move the camera", shift = "Please don't hold Shift" }
+local DONT = "Please don't move the camera"
 Mover.CAPTURING = "Capturing. Press Stop capture when the item is in place."
 Mover.CAPTURE_RULE = "Use your movement keys, not the mouse, and keep the camera still."
 
@@ -181,14 +181,13 @@ end
 -- A capture spoilt by the camera keeps the old distance and puts the item back. A move is saved
 -- where it stopped instead, because WoW keeps it there.
 function Mover:CameraUsed(kind)
-    local dont = DONT[kind] or DONT.camera
     if self.state == "capturing" then
         self.cameraMoved = true
         self.keys:Stop()
         self.cameraMoved = nil
-        return self:Halt("Capture stopped. " .. dont .. " while capturing.", true)
+        return self:Halt("Capture stopped. " .. DONT .. " while capturing.", true)
     elseif self.state == "moving" then
-        local message = "Move stopped. " .. dont .. " while an item moves. Press Continue to finish it."
+        local message = "Move stopped. " .. DONT .. " while an item moves. Press Continue to finish it."
         self.pendingResume = { guid = self.guid, checkpoint = self.motion:Checkpoint() }
         self.motion:Stop()
         self.notify(message, true)

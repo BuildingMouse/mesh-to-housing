@@ -4,13 +4,21 @@ Motion.__index = Motion
 MHT.Motion = Motion
 local copy = MHT.Util.Copy
 
--- Moves the selected item by holding the editor's keys for timed durations.
+-- Moves the selected item by holding the editor's keys for timed durations. Shift speeds the editor
+-- up, so time held with Shift counts for more.
 
 local PHASE_WAIT = 0.08
+-- Shift changing while keys are down costs up to a frame at the wrong speed, so too many changes are reported.
+local FLIPS, FLIP_SECONDS = 3, 10
 
 -- Measured editor speeds: units, scale or degrees per second.
 Motion.StandardProfile = { right = 1, forward = 1, up = 1, grow = 0.2, shrink = 0.2,
                            rotate = 45, firstRotationAxis = 1 }
+
+-- How many times faster each kind of edit goes while the player holds Shift, measured in game.
+Motion.ShiftSpeeds = { move = 5, resize = 2.5, turn = 2 }
+local KIND = { Right = "move", Left = "move", Forward = "move", Back = "move", Up = "move", Down = "move",
+    ScaleUp = "resize", ScaleDown = "resize", RotateLeft = "turn", RotateRight = "turn" }
 
 function Motion.Phases(edit, profile)
     local move = {}
@@ -71,7 +79,7 @@ function Motion.MovePhases(target, item)
 end
 
 function Motion.New(api)
-    return setmetatable({ api = api, active = {} }, Motion)
+    return setmetatable({ api = api, active = {}, shiftFlips = {} }, Motion)
 end
 
 function Motion:MoveTo(target, item, guid, done, onPhase)
@@ -119,6 +127,23 @@ function Motion:Stop()
         pcall(self.api.Increment, self.api, name, false)
     end
     self.active, self.queue, self.phase = {}, nil, nil
+end
+
+function Motion:Speed(name, shift)
+    return shift and Motion.ShiftSpeeds[KIND[name]] or 1
+end
+
+function Motion:NoteShiftFlip()
+    local now, flips = GetTime and GetTime() or 0, self.shiftFlips
+    flips[#flips + 1] = now
+    while now - flips[1] > FLIP_SECONDS do table.remove(flips, 1) end
+    if #flips >= FLIPS then self.shiftFlips, self.unsteady = {}, true end
+end
+
+function Motion:TakeUnsteady()
+    local unsteady = self.unsteady
+    self.unsteady = nil
+    return unsteady
 end
 
 function Motion:RemainingSeconds()
@@ -204,10 +229,14 @@ function Motion:Update(elapsed)
             if not self.queue then return end
         end
         self.phase.started = true
+        self.lastShift = IsShiftKeyDown() and true or false
         return
     end
+    local shift = IsShiftKeyDown() and true or false
+    if self.lastShift ~= nil and shift ~= self.lastShift and next(self.active) then self:NoteShiftFlip() end
+    self.lastShift = shift
     for name, remaining in pairs(self.active) do
-        remaining = remaining - elapsed
+        remaining = remaining - elapsed * self:Speed(name, shift)
         if remaining <= 0 then
             self.api:Increment(name, false)
             self.active[name] = nil

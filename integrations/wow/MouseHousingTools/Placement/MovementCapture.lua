@@ -31,7 +31,9 @@ function MovementCapture:SetActive(direction, active)
     self.active[direction] = active or nil
 end
 
+-- Time is counted as seconds at normal speed, so time with Shift held counts for more.
 function MovementCapture:AddTime(elapsed)
+    if IsShiftKeyDown() then elapsed = elapsed * MHT.Motion.ShiftSpeeds.move end
     for _, axis in ipairs(MovementCapture.Axes) do
         local sign = (self.active[axis.positive] and 1 or 0) - (self.active[axis.negative] and 1 or 0)
         self.seconds[axis.axis] = self.seconds[axis.axis] + sign * elapsed

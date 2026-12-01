@@ -201,8 +201,7 @@ function Placement:CameraUsed(kind)
         self:Abort(kind == "character" and "Preparation stopped. Please don't move your character."
             or "Preparation stopped. Please don't move the camera.")
     elseif watching == "move" and self:CheckBuildContext() then
-        self:Interrupt(kind == "shift" and "Build paused. Please don't hold Shift while an item moves."
-            or "Build paused. Please don't move the camera while an item moves.")
+        self:Interrupt("Build paused. Please don't move the camera while an item moves.")
     else
         return nil
     end

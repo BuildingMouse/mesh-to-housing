@@ -3,11 +3,10 @@ local Panel = {}
 Panel.__index = Panel
 MHT.ShiftSpeedPanel = Panel
 
--- Speeds measured in game.
 local PARTS = {
-    move = { label = "Move", seconds = 5, speed = 5, limits = { 0.5, 30 } },
-    resize = { label = "Resize", seconds = 1, speed = 2.5, limits = { 0.1, 5 } },
-    turn = { label = "Turn", seconds = 5, speed = 2, limits = { 0.5, 20 } },
+    move = { label = "Move", seconds = 5, limits = { 0.5, 30 } },
+    resize = { label = "Resize", seconds = 1, limits = { 0.1, 5 } },
+    turn = { label = "Turn", seconds = 5, limits = { 0.5, 20 } },
 }
 
 function Panel.New(parent, settings, start, finish)
@@ -22,7 +21,7 @@ function Panel.New(parent, settings, start, finish)
         local part = self.parts[id] or { on = id == "move" }
         self.parts[id] = part
         part.seconds = part.seconds or defaults.seconds
-        part.speed = part.speed or defaults.speed
+        part.speed = part.speed or MHT.Motion.ShiftSpeeds[id]
         local y = 150 + (i - 1) * 60
         self.toggles[id] = UI.Button(self.frame, defaults.label, 18, y + 18, 110, function()
             part.on = not part.on

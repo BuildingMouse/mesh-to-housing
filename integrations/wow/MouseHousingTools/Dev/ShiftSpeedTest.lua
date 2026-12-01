@@ -14,8 +14,9 @@ local TURNS = { x = 60, y = 75, z = 90 }
 local TURNS_TOTAL = 225
 
 function Test.New(api, placement, notify)
-    return setmetatable({ api = api, placement = placement, notify = notify, motion = MHT.Motion.New(api),
-        state = "idle" }, Test)
+    local motion = MHT.Motion.New(api)
+    function motion.Speed() return 1 end
+    return setmetatable({ api = api, placement = placement, notify = notify, motion = motion, state = "idle" }, Test)
 end
 
 function Test:Busy()
@@ -45,12 +46,11 @@ end
 
 function Test:Phases(withShift)
     local queue = MHT.Motion.Phases(self.edit, self.profile)
+    for _, phase in ipairs(queue) do phase.reset = nil end
+    if not withShift then return queue end
     for _, phase in ipairs(queue) do
-        phase.reset = nil
-        if withShift then
-            for _, control in ipairs(phase.controls) do
-                control.duration = control.duration / self.parts[PART_OF[control.name]].speed
-            end
+        for _, control in ipairs(phase.controls) do
+            control.duration = control.duration / self.parts[PART_OF[control.name]].speed
         end
     end
     return queue
