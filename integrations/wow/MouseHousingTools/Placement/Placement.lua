@@ -83,10 +83,6 @@ function Placement:Start(plan, stage)
     if not self.api:Active() then
         return nil, "Open the housing editor first."
     end
-    -- A copy goes wherever the cursor points, and a selected item would get in the way.
-    if stage == "preparing" and self.api:IsSelected() then
-        return nil, "Click an empty spot to deselect the item first."
-    end
     if not MHT.Plan.SingleItem(plan) then
         return nil, "This plan uses more than one item; building supports one item for now."
     end
@@ -102,6 +98,10 @@ function Placement:Start(plan, stage)
     self:ResetPreparation()
 
     self.saved = self.api:SaveSettings()
+    if stage == "preparing" and self.api:IsSelected() then
+        pcall(self.api.Cancel, self.api)
+        self:EnsureMode("BasicDecor")
+    end
 
     if self.fromPile then
         self.api:UsePlacementSettings()
