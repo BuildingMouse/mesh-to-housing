@@ -20,11 +20,12 @@ local function initialize()
     MouseHousingToolsDB = MouseHousingToolsDB or {}
     local db = MouseHousingToolsDB
 
+    local hadSettings = db.settings ~= nil
     db.settings = MHT.Layout.Load(db.settings or {})
     db.ui = db.ui or {}
 
     MHT.EditorChrome.HideHandleTooltips()
-    MHT.window = MHT.Window.New(db.settings, db.ui)
+    MHT.window = MHT.Window.New(db.settings, db.ui, hadSettings)
     MHT.editorControls = MHT.EditorControls.New(MHT.window)
 
     SLASH_MOUSEHOUSINGTOOLS1 = "/mht"
@@ -41,6 +42,9 @@ local function initialize()
             if not MHT.window.frame:IsShown() then MHT.window:Toggle() end
         elseif command == "hide" then
             MHT.window.frame:Hide()
+        elseif command == "tips" then
+            MHT.window.tutorial:Restart()
+            if not MHT.window.frame:IsShown() then MHT.window:Toggle() end
         else
             MHT.editorControls:Show()
             MHT.window:Toggle()

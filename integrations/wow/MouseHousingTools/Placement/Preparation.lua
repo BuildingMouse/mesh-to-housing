@@ -27,6 +27,7 @@ function Placement:ResetPreparation()
     self.hoverGUID, self.hoverX, self.hoverY, self.still = nil, nil, nil, 0
     self.pile, self.detectFrames = nil, 0
     self.asideGUID, self.asideSteps, self.asideTotal, self.inPile = nil, 0, nil, {}
+    self.shortage = nil
 end
 
 -- Copying
@@ -53,9 +54,13 @@ function Placement:UpdateArming(elapsed)
     self.still = self.still + elapsed
     if self.still < SOURCE_HOLD then return end
 
-    local ok, reason = self:UseSource(hovered)
-    if ok then ok, reason = self.api:CheckStock(hovered, #self.plan.items) end
-    if not ok then self:Abort(reason); return end
+    local ok, reason, shortage = self:UseSource(hovered)
+    if ok then ok, reason, shortage = self.api:CheckStock(hovered, #self.plan.items) end
+    if not ok then
+        self.shortage = shortage
+        self:Abort(reason)
+        return
+    end
     self.api:UsePlacementSettings()
     self.cursor = { x = x, y = y }
     self:SetState("basic", "Preparing copies. Keep the cursor still...")

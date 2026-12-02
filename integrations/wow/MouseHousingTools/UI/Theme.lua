@@ -14,7 +14,7 @@ Theme.Colors = {
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local FONTS = {
     title = { FONT, 21 }, heading = { FONT, 17 }, label = { FONT, 14 },
-    value = { FONT, 13 }, secondary = { FONT, 12 },
+    value = { FONT, 13 }, secondary = { FONT, 12 }, bubble = { FONT, 15 }, bubbleSmall = { FONT, 12 },
 }
 
 function Theme.Font(widget, role)
@@ -33,8 +33,9 @@ end
 local PANEL = { size = 64, border = 16, inset = 8 }
 local CONTROL = { size = 64, border = 8, inset = 4 }
 local SCROLL = { size = 64, border = 8, inset = 4, vertical = true }
+local BUBBLE = { size = 128, border = 32, inset = 16 }
 local SKINS = {
-    window = PANEL, panel = PANEL, deep = PANEL, settings = PANEL, footer = PANEL,
+    window = PANEL, panel = PANEL, deep = PANEL, settings = PANEL, footer = PANEL, highlight = PANEL, bubble = BUBBLE,
     menu = CONTROL, button = CONTROL, buttonHover = CONTROL, buttonDown = CONTROL,
     primary = CONTROL, primaryHover = CONTROL, primaryDown = CONTROL,
     selected = CONTROL, selectedHover = CONTROL, disabled = CONTROL, disabledSelected = CONTROL,
@@ -120,6 +121,8 @@ function Theme.LayoutBar(pieces, width, shown)
 end
 
 Theme.THUMB = MEDIA .. "Thumb.tga"
+Theme.BUBBLE_TAIL = MEDIA .. "BubbleTail.tga"
+Theme.BUBBLE_CLOSE = MEDIA .. "BubbleClose.tga"
 
 -- Icons are white, so they can take any color.
 function Theme.Icon(parent, name, size, x, y)

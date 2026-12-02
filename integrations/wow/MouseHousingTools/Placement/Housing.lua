@@ -86,12 +86,12 @@ function API:CheckStock(source, count)
     local stock, reason = self:Stock(source)
     if not stock then return nil, reason end
     if stock.count < count then
-        return nil, string.format("%d matching copies in storage; %d needed.", stock.count, count)
+        return nil, string.format("%d matching copies in storage; %d needed.", stock.count, count), "stock"
     end
     local maximum = C_HousingDecor.GetMaxPlacementBudget()
     local spent = C_HousingDecor.GetSpentPlacementBudget()
     if maximum and spent and spent + stock.cost * count > maximum then
-        return nil, "Not enough housing placement budget for this shape."
+        return nil, "Not enough housing placement budget for this shape.", "budget"
     end
     return stock
 end

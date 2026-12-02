@@ -57,7 +57,9 @@ UI\Tabs\SculptPanel.lua
 UI\Tabs\MovePanel.lua
 UI\SettingsPanel.lua
 UI\Footer.lua
-UI\Notices.lua
+UI\CursorMarker.lua
+UI\Guide.lua
+UI\Tutorial.lua
 UI\Window.lua
 UI\Editor\EditorChrome.lua
 UI\Editor\EditorControls.lua
