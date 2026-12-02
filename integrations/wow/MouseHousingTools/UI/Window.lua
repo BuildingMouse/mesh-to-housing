@@ -20,7 +20,7 @@ local function centerOffset(frame)
     if x and y then return x - (px or 0), y - (py or 0) end
 end
 
-function Window.New(settings, uiState)
+function Window.New(settings, uiState, hadSettings)
     local models = uiState.models or {}
     uiState.models = models
     models.percent, models.itemPercent = models.percent or 100, models.itemPercent or 100
@@ -33,12 +33,12 @@ function Window.New(settings, uiState)
     end
 
     local self = setmetatable({ settings = settings, uiState = uiState, modelSettings = uiState.models,
-        moveSettings = move, mode = "shapes" }, Window)
+        moveSettings = move, mode = "shapes", hadSettings = hadSettings == true }, Window)
     self.placement = MHT.Placement.New(MHT.Housing, function(message, completed, total)
         self:OnPlacementMessage(message, completed, total)
     end, function(decorID) return self:PlanForItem(decorID) end)
     self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end)
-    self.notices = MHT.Notices.New()
+    self.cursorMarker = MHT.CursorMarker.New()
     self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
         self:OnMoveMessage(message, halted, rule)
     end)
@@ -54,6 +54,8 @@ function Window.New(settings, uiState)
     self:SelectMode("shapes")
     self:RestoreBuild()
     self:FitToBuild()
+    self.tutorial = MHT.Tutorial.New(self)
+    self:Refresh()
     self.frame:Hide()
     return self
 end
@@ -69,8 +71,12 @@ function Window:CreateFrame()
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function() frame:StartMoving() end)
+    frame:SetScript("OnDragStart", function()
+        self.dragging = true
+        frame:StartMoving()
+    end)
     frame:SetScript("OnDragStop", function()
+        self.dragging = false
         frame:StopMovingOrSizing()
         self:SavePosition()
     end)
@@ -103,11 +109,15 @@ function Window:CreateFrame()
     self.sizeButton:ClearAllPoints()
     self.sizeButton:SetPoint("TOPRIGHT", self.close, "TOPLEFT", -6, 0)
     UI.Tooltip(self.sizeButton, "Window size", "Switch between the full window and a small preview. Drag the bottom-right corner to resize either one.")
+    self.tipsButton = UI.IconButton(frame, "help", 0, 0, 28, 14, function() self.tutorial:Restart() end)
+    self.tipsButton:ClearAllPoints()
+    self.tipsButton:SetPoint("TOPRIGHT", self.sizeButton, "TOPLEFT", -6, 0)
+    UI.Tooltip(self.tipsButton, "Tips", "Show the tips from the start again.")
     if MHT.DEV_MODE then
         self.developerButton = UI.Button(frame, "Developer tools", 0, 0, 132,
             function() self.developer:Open("test") end, nil, 30)
         self.developerButton:ClearAllPoints()
-        self.developerButton:SetPoint("TOPRIGHT", self.sizeButton, "TOPLEFT", -8, 1)
+        self.developerButton:SetPoint("TOPRIGHT", self.tipsButton, "TOPLEFT", -8, 1)
     end
     self.grip = UI.ResizeGrip(frame, function() self:SaveSize() end)
 end
@@ -252,12 +262,7 @@ function Window:RestoreBuild()
     local saved = self.uiState.buildProgress
     if not saved then return end
     if self.tabs[saved.mode] then self:SelectMode(saved.mode) end
-    -- The player has seen the camera rule for this build already.
-    self.notices.ruleStage = "building"
-    if not self.placement:RestoreBuild(saved.placement) then
-        self.notices.ruleStage = nil
-        self.uiState.buildProgress = nil
-    end
+    if not self.placement:RestoreBuild(saved.placement) then self.uiState.buildProgress = nil end
 end
 
 function Window:SaveBuildProgress()
@@ -305,6 +310,10 @@ function Window:PlanForItem(decorID)
         self.refreshPending = true
     end
     return plan, reason
+end
+
+function Window:ChoosingShape()
+    return self.tutorial ~= nil and self.tutorial:ChoosingShape()
 end
 
 function Window:PreviewView()
@@ -449,13 +458,16 @@ end
 
 -- The camera
 
--- A stopped build keeps its message up until it resumes. The window opens, in case it was closed.
+-- The mouse says what went wrong, beside the window or, when it's closed, in a corner of the screen.
 function Window:OnCameraUsed(kind)
     local placement = self.placement
-    local message = placement:CameraUsed(kind) or self.mover:CameraUsed(kind)
+    local preparing = placement:WatchingCamera() == "prepare"
+    local capturing = self.mover:Capturing()
+    local stopped = placement:CameraUsed(kind)
+    local message = stopped or self.mover:CameraUsed(kind)
     if not message then return end
-    self.notices:Show(message, placement:Paused() and function() return placement:Paused() end or nil)
-    if not self.frame:IsShown() then self:Toggle() end
+    local what = stopped and (preparing and "prepare" or "build") or capturing and "capture" or "move"
+    self.tutorial:OnCameraUsed(what, kind)
 end
 
 function Window:WatchCamera()
@@ -475,7 +487,6 @@ function Window:SetStatus(message)
 end
 
 function Window:OnPlacementMessage(message, completed, total)
-    self.notices:ShowCameraRule(self.placement.stage)
     self:SaveBuildProgress()
     self:FitToBuild()
     self:SetStatus(message)
@@ -554,13 +565,12 @@ function Window:Update(elapsed)
     end
     self:WatchCamera()
     for _, motion in ipairs({ self.placement.motion, self.mover.motion }) do
-        if motion:TakeUnsteady() then self.notices:ShowShiftWarning() end
+        if motion:TakeUnsteady() then self.tutorial:Warn("shift") end
     end
-    self.notices:Update(elapsed)
     local placement = self.placement
     -- The cross only shows while the step waits for the cursor. The aside click can land anywhere on the copy.
     local away = placement.cursorAway and placement:StateInfo().cursor and placement.cursor
-    self.notices:ShowCursorSpot(away or nil, placement.returnHold ~= nil)
+    self.cursorMarker:Show(away or nil, placement.returnHold ~= nil)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())
@@ -575,6 +585,9 @@ function Window:Update(elapsed)
     end
     -- The storage stays up until the item to copy is chosen, since the player may still need to place it.
     self.chrome:SetSuppressed(self.placement:Busy() and self.placement.state ~= "arming")
+    -- The tips are extra, so a mistake in them must not stop a build.
+    local ok, reason = pcall(self.tutorial.Update, self.tutorial, elapsed)
+    if not ok then self.tutorial:Fail(reason) end
 end
 
 function Window:OnEvent(event, ...)
@@ -631,6 +644,7 @@ function Window:SetHousingParent(parent)
     self.developer:SetParent(parent)
     self.mover:SetHousingParent(parent)
     self.camera:SetHousingParent(parent)
-    self.notices:SetParent(parent)
+    self.cursorMarker:SetParent(parent)
+    self.tutorial.guide:SetParent(parent)
     self.frame:SetShown(shown)
 end

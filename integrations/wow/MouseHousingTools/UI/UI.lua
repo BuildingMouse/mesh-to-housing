@@ -493,7 +493,7 @@ function UI.Check(parent, label, x, y, checked, onChange)
     text:SetPoint("LEFT", button, "RIGHT", 3, 0)
     text:SetJustifyH("LEFT")
     text:SetText(label)
-    button.label = text
+    button.box, button.label = box, text
     -- The label is clickable too.
     function button:SetLabelWidth(width)
         text:SetWidth(width)

@@ -40,9 +40,13 @@ function ShapePanel.New(window, container, parent)
     for _, id in ipairs(MHT.Layout.ShapeOrder) do shapes[#shapes + 1] = { id = id, name = MHT.Layout.Shapes[id].name } end
     self.shapePicker = track(UI.Dropdown(frame, 0, 28, width, shapes, settings.shape, function(id)
         settings.shape = id
+        if window.tutorial then window.tutorial:ShapePicked() end
         container:ScrollToTop()
         changed()
     end))
+    frame = CreateFrame("Frame", nil, frame)
+    frame:SetAllPoints(self.frame)
+    self.details = frame
     UI.Rule(frame, 74, width)
     UI.Heading(frame, "Items", 0, 88, width)
     self.useSelected = track(UI.Check(frame, "Use selected item", 0, 110, window.uiState.shapeItemID ~= nil, function()
@@ -186,6 +190,7 @@ end
 
 function ShapePanel:Plan()
     local window = self.window
+    if window:ChoosingShape() then return nil, "Choose a shape first." end
     local shape = MHT.Layout.Shapes[window.settings.shape]
     local selected = window.uiState.shapeItemID
     return self:PlanFor(selected or shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID, selected)
@@ -270,6 +275,14 @@ function ShapePanel:Layout()
 end
 
 function ShapePanel:Refresh()
+    local choosing = self.window:ChoosingShape()
+    self.details:SetShown(not choosing)
+    if choosing then
+        self.shapePicker:SetValue(nil)
+        self.shapePicker:SetText("Choose a shape")
+        self.container:SetContentHeight(74)
+        return
+    end
     local settings, inputs = self.window.settings, self.inputs
     local values = settings[settings.shape]
     local shape = MHT.Layout.Shapes[settings.shape]
@@ -293,6 +306,13 @@ function ShapePanel:Refresh()
         itemPitch = values.itemPitch, itemYaw = values.itemYaw, itemRoll = values.itemRoll }
     for key, number in pairs(numbers) do inputs[key]:SetNumber(tidy(number)) end
     self:Layout()
+end
+
+-- The shape's own settings, for the tutorial to point at
+function ShapePanel:KnobFrames()
+    local frames = { self.countLabel, self.inputs.scale.row, self.advancedHeader }
+    for _, row in ipairs(self.sections[self.window.settings.shape].rows) do frames[#frames + 1] = row.frame end
+    return frames
 end
 
 function ShapePanel:UpdateControls(busy)
