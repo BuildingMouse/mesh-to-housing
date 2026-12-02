@@ -188,12 +188,15 @@ function ShapePanel:Plan()
     local window = self.window
     local shape = MHT.Layout.Shapes[window.settings.shape]
     local selected = window.uiState.shapeItemID
-    local decorID = selected or shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID
+    return self:PlanFor(selected or shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID, selected)
+end
+
+function ShapePanel:PlanFor(decorID, required)
     local dimensions, reason = MHT.ItemProfiles.Dimensions(decorID)
     if not dimensions then return nil, reason end
     local plan
-    plan, reason = MHT.Layout.Build(window.settings, dimensions)
-    if plan then plan.decorID, plan.requires = decorID, selected end
+    plan, reason = MHT.Layout.Build(self.window.settings, dimensions)
+    if plan then plan.decorID, plan.requires = decorID, required end
     return plan, reason
 end
 

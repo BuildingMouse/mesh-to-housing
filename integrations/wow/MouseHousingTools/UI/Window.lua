@@ -36,7 +36,7 @@ function Window.New(settings, uiState)
         moveSettings = move, mode = "shapes" }, Window)
     self.placement = MHT.Placement.New(MHT.Housing, function(message, completed, total)
         self:OnPlacementMessage(message, completed, total)
-    end)
+    end, function(decorID) return self:PlanForItem(decorID) end)
     self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end)
     self.notices = MHT.Notices.New()
     self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
@@ -292,6 +292,19 @@ function Window:Refresh()
     self:UpdateProgress(true)
     self:SetStatus(plan and self:StartHint(#plan.items) or reason or "")
     self:UpdateControls()
+end
+
+function Window:PlanForItem(decorID)
+    if self.mode ~= "shapes" or not self.uiState.shapeItemID then return nil end
+    if not MHT.ItemProfiles.Dimensions(decorID) then
+        return nil, "This item's size isn't known, so the shape can't be built from it."
+    end
+    local plan, reason = self.settingsPanel.sections.shapes:PlanFor(decorID, decorID)
+    if plan then
+        self.uiState.shapeItemID = decorID
+        self.refreshPending = true
+    end
+    return plan, reason
 end
 
 function Window:PreviewView()
@@ -551,6 +564,10 @@ function Window:Update(elapsed)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())
+    if self.refreshPending then
+        self.refreshPending = nil
+        self:Refresh()
+    end
     if self.placement:Busy() or self.mover:Busy() then self:UpdateProgress() end
     if self.mode == "move" then
         self:WatchMoveSelection()

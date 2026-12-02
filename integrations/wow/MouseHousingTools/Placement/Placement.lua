@@ -31,11 +31,13 @@ local function endMessage(placement)
     return string.format("Build ended. %d of %d items placed.", placement:CountItems("saved"), #placement.items)
 end
 
-function Placement.New(api, notify)
+-- The window can rebuild a shape for another item.
+function Placement.New(api, notify, replan)
     return setmetatable({
         api = api,
         motion = MHT.Motion.New(api),
         notify = notify,
+        replan = replan,
         state = "idle",
         items = {},
     }, Placement)
@@ -138,9 +140,16 @@ end
 function Placement:UseSource(item)
     local required = self.plan.requires
     if required and item.decorID ~= required then
-        local name = MHT.Housing:ItemName(required) or MHT.ItemProfiles.Logged(required).name
-            or ("decor item " .. required)
-        return nil, "Use " .. name .. " for this model."
+        local plan, reason
+        if self.replan and self:Completed() == 0 then plan, reason = self.replan(item.decorID) end
+        if not plan then
+            if reason then return nil, reason end
+            local name = MHT.Housing:ItemName(required) or MHT.ItemProfiles.Logged(required).name
+                or ("decor item " .. required)
+            return nil, "Use " .. name .. " for this model."
+        end
+        self.plan = plan
+        self:ResetItems(#plan.items)
     end
     self.source = item
     return true
