@@ -362,7 +362,7 @@ function Window:MoveItem()
 end
 
 function Window:ToggleCapture()
-    if self.mover:Capturing() then
+    if self.mover:Capturing() or self.mover:WaitingToCapture() then
         self.mover:StopCapture()
         return
     end
@@ -410,6 +410,7 @@ end
 function Window:MoveState()
     local mover = self.mover
     if mover:Capturing() then return MHT.Mover.CAPTURING end
+    if mover:WaitingToCapture() then return MHT.Mover.WAITING end
     if not self.moveItemGUID then return "Click an item in Advanced mode." end
     if mover:CanContinue() then return "Press Continue to finish the move." end
     if mover:IsZero() then return "Set a distance first." end

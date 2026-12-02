@@ -131,7 +131,8 @@ end
 
 function MovePanel:UpdateControls(locked)
     for _, field in ipairs(self.fields) do field.box:SetReadOnly(locked) end
-    local capturing = self.window.mover:Capturing()
+    local mover = self.window.mover
+    local capturing = mover:Capturing() or mover:WaitingToCapture()
     for _, button in ipairs(self.captureButtons) do
         button:SetText(capturing and "Stop capture" or "Capture")
         button:SetSelected(capturing)

@@ -10,6 +10,7 @@ local SPEEDS = { x = "right", y = "forward", z = "up" }
 local BACK = " WoW put the item back where it was."
 local DONT = "Please don't move the camera"
 Mover.CAPTURING = "Capturing. Press Stop capture when the item is in place."
+Mover.WAITING = "Select an item in Advanced mode to capture its move."
 Mover.CAPTURE_RULE = "Use your movement keys, not the mouse, and keep the camera still."
 
 local function round(value)
@@ -29,6 +30,10 @@ end
 
 function Mover:Capturing()
     return self.state == "capturing"
+end
+
+function Mover:WaitingToCapture()
+    return self.state == "waiting"
 end
 
 function Mover:IsZero()
@@ -119,6 +124,8 @@ end
 function Mover:Stop(message)
     if self.state == "capturing" then
         self.keys:Stop(message)
+    elseif self.state == "waiting" then
+        self:Finish(message or "Capture cancelled.")
     elseif self.state == "moving" then
         self:Halt(message or "Move stopped.")
     elseif self.state == "saving" then
@@ -133,6 +140,11 @@ end
 
 function Mover:StartCapture()
     if self:Busy() then return nil, "Wait for the current move to finish." end
+    if not self:SelectedItem() then
+        self.state = "waiting"
+        self.notify(Mover.WAITING)
+        return true
+    end
     -- The camera keys are taken over first, because a capture stops when key bindings change.
     self.camera:Update("capture")
     local started, reason = self.keys:Start()
@@ -143,7 +155,11 @@ function Mover:StartCapture()
 end
 
 function Mover:StopCapture()
-    if self.state == "capturing" then self.keys:Stop() end
+    if self.state == "capturing" then
+        self.keys:Stop()
+    elseif self.state == "waiting" then
+        self:Finish("Capture cancelled.")
+    end
 end
 
 function Mover:Captured()
@@ -231,7 +247,13 @@ function Mover:WatchFromHere()
 end
 
 function Mover:Update(elapsed, watch)
-    if self.state == "capturing" then
+    if self.state == "waiting" then
+        if self:SelectedItem() then
+            self.state = "idle"
+            local started, reason = self:StartCapture()
+            if not started then self:Finish(reason) end
+        end
+    elseif self.state == "capturing" then
         self.keys:Update(elapsed)
     elseif self.state == "moving" then
         local selected = self.api:Available() and self.api:Selected()

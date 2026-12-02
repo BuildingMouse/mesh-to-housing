@@ -191,6 +191,6 @@ function Footer:UpdateMove(mover, busyElsewhere, onSelect, selected)
     self.moveStop:SetShown(moving)
     self.onSelect:SetShown(not moving)
     self.onSelect:SetChecked(onSelect)
-    self.onSelect:SetEnabled(not busyElsewhere and not mover:Capturing())
+    self.onSelect:SetEnabled(not busyElsewhere and not mover:Capturing() and not mover:WaitingToCapture())
     self:Resize()
 end
