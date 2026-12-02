@@ -8,17 +8,17 @@ MHT.Mover = Mover
 local SAVE_TIMEOUT = 10
 local SPEEDS = { x = "right", y = "forward", z = "up" }
 local BACK = " WoW put the item back where it was."
-local DONT = "Please don't move the camera"
 Mover.CAPTURING = "Capturing. Press Stop capture when the item is in place."
+Mover.WAITING = "Select an item in Advanced mode to capture its move."
 Mover.CAPTURE_RULE = "Use your movement keys, not the mouse, and keep the camera still."
 
 local function round(value)
     return math.floor(value * 1000 + 0.5) / 1000
 end
 
-function Mover.New(api, shift, notify, camera)
+function Mover.New(api, shift, notify)
     local self = setmetatable({ api = api, shift = shift, notify = notify, motion = MHT.Motion.New(api),
-        camera = camera, state = "idle", clicked = false, seen = 0 }, Mover)
+        state = "idle", clicked = false, seen = 0 }, Mover)
     self.keys = MHT.KeyCapture.New(api, "Move", function(message) self:CaptureStopped(message) end)
     return self
 end
@@ -29,6 +29,10 @@ end
 
 function Mover:Capturing()
     return self.state == "capturing"
+end
+
+function Mover:WaitingToCapture()
+    return self.state == "waiting"
 end
 
 function Mover:IsZero()
@@ -119,6 +123,8 @@ end
 function Mover:Stop(message)
     if self.state == "capturing" then
         self.keys:Stop(message)
+    elseif self.state == "waiting" then
+        self:Finish(message or "Capture cancelled.")
     elseif self.state == "moving" then
         self:Halt(message or "Move stopped.")
     elseif self.state == "saving" then
@@ -133,8 +139,11 @@ end
 
 function Mover:StartCapture()
     if self:Busy() then return nil, "Wait for the current move to finish." end
-    -- The camera keys are taken over first, because a capture stops when key bindings change.
-    self.camera:Update("capture")
+    if not self:SelectedItem() then
+        self.state = "waiting"
+        self.notify(Mover.WAITING)
+        return true
+    end
     local started, reason = self.keys:Start()
     if not started then return nil, reason end
     self.state, self.guid, self.handled, self.resume = "capturing", self.keys.guid, self.keys.guid, nil
@@ -143,7 +152,11 @@ function Mover:StartCapture()
 end
 
 function Mover:StopCapture()
-    if self.state == "capturing" then self.keys:Stop() end
+    if self.state == "capturing" then
+        self.keys:Stop()
+    elseif self.state == "waiting" then
+        self:Finish("Capture cancelled.")
+    end
 end
 
 function Mover:Captured()
@@ -181,13 +194,14 @@ end
 -- A capture spoilt by the camera keeps the old distance and puts the item back. A move is saved
 -- where it stopped instead, because WoW keeps it there.
 function Mover:CameraUsed(kind)
+    local dont = "Please don't " .. MHT.Placement.DONT[kind]
     if self.state == "capturing" then
         self.cameraMoved = true
         self.keys:Stop()
         self.cameraMoved = nil
-        return self:Halt("Capture stopped. " .. DONT .. " while capturing.", true)
+        return self:Halt("Capture stopped. " .. dont .. " while capturing.", true)
     elseif self.state == "moving" then
-        local message = "Move stopped. " .. DONT .. " while an item moves. Press Continue to finish it."
+        local message = "Move stopped. " .. dont .. " while an item moves. Press Continue to finish it."
         self.pendingResume = { guid = self.guid, checkpoint = self.motion:Checkpoint() }
         self.motion:Stop()
         self.notify(message, true)
@@ -231,7 +245,13 @@ function Mover:WatchFromHere()
 end
 
 function Mover:Update(elapsed, watch)
-    if self.state == "capturing" then
+    if self.state == "waiting" then
+        if self:SelectedItem() then
+            self.state = "idle"
+            local started, reason = self:StartCapture()
+            if not started then self:Finish(reason) end
+        end
+    elseif self.state == "capturing" then
         self.keys:Update(elapsed)
     elseif self.state == "moving" then
         local selected = self.api:Available() and self.api:Selected()

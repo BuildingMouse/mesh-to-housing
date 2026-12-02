@@ -36,13 +36,12 @@ function Window.New(settings, uiState)
         moveSettings = move, mode = "shapes" }, Window)
     self.placement = MHT.Placement.New(MHT.Housing, function(message, completed, total)
         self:OnPlacementMessage(message, completed, total)
-    end)
-    self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end,
-        function(mode, keys) self:OnKeyBlocked(mode, keys) end)
+    end, function(decorID) return self:PlanForItem(decorID) end)
+    self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end)
     self.notices = MHT.Notices.New()
     self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
         self:OnMoveMessage(message, halted, rule)
-    end, self.camera)
+    end)
     self:CreateFrame()
     self.developer = MHT.DeveloperWindow.New(self)
     self.settingsPanel = MHT.SettingsPanel.New(self, self.frame)
@@ -295,6 +294,19 @@ function Window:Refresh()
     self:UpdateControls()
 end
 
+function Window:PlanForItem(decorID)
+    if self.mode ~= "shapes" or not self.uiState.shapeItemID then return nil end
+    if not MHT.ItemProfiles.Dimensions(decorID) then
+        return nil, "This item's size isn't known, so the shape can't be built from it."
+    end
+    local plan, reason = self.settingsPanel.sections.shapes:PlanFor(decorID, decorID)
+    if plan then
+        self.uiState.shapeItemID = decorID
+        self.refreshPending = true
+    end
+    return plan, reason
+end
+
 function Window:PreviewView()
     if self.mode ~= "shapes" then return self.mode end
     local shape = self.settings.shape
@@ -362,7 +374,7 @@ function Window:MoveItem()
 end
 
 function Window:ToggleCapture()
-    if self.mover:Capturing() then
+    if self.mover:Capturing() or self.mover:WaitingToCapture() then
         self.mover:StopCapture()
         return
     end
@@ -410,6 +422,7 @@ end
 function Window:MoveState()
     local mover = self.mover
     if mover:Capturing() then return MHT.Mover.CAPTURING end
+    if mover:WaitingToCapture() then return MHT.Mover.WAITING end
     if not self.moveItemGUID then return "Click an item in Advanced mode." end
     if mover:CanContinue() then return "Press Continue to finish the move." end
     if mover:IsZero() then return "Set a distance first." end
@@ -443,17 +456,6 @@ function Window:OnCameraUsed(kind)
     if not message then return end
     self.notices:Show(message, placement:Paused() and function() return placement:Paused() end or nil)
     if not self.frame:IsShown() then self:Toggle() end
-end
-
-function Window:OnKeyBlocked(mode, keys)
-    local preparing = mode == "prepare"
-    if keys == "editor" then
-        self.notices:Show(preparing and "Editor keys are off while copies are made."
-            or mode == "capture" and "Editor keys are off while capturing." or "Editor keys are off while an item moves.")
-    else
-        self.notices:Show(preparing and "Camera keys and zoom are off while copies are made."
-            or mode == "capture" and "Camera keys are off while capturing." or "Camera keys are off while an item moves.")
-    end
 end
 
 function Window:WatchCamera()
@@ -556,16 +558,23 @@ function Window:Update(elapsed)
     end
     self.notices:Update(elapsed)
     local placement = self.placement
-    self.notices:ShowCursorSpot(placement.cursorAway and placement.cursor, placement.returnHold ~= nil)
+    -- The cross only shows while the step waits for the cursor. The aside click can land anywhere on the copy.
+    local away = placement.cursorAway and placement:StateInfo().cursor and placement.cursor
+    self.notices:ShowCursorSpot(away or nil, placement.returnHold ~= nil)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())
+    if self.refreshPending then
+        self.refreshPending = nil
+        self:Refresh()
+    end
     if self.placement:Busy() or self.mover:Busy() then self:UpdateProgress() end
     if self.mode == "move" then
         self:WatchMoveSelection()
         if self.mover:Capturing() then self.settingsPanel:Section():Refresh() end
     end
-    self.chrome:SetSuppressed(self.placement:Busy())
+    -- The storage stays up until the item to copy is chosen, since the player may still need to place it.
+    self.chrome:SetSuppressed(self.placement:Busy() and self.placement.state ~= "arming")
 end
 
 function Window:OnEvent(event, ...)

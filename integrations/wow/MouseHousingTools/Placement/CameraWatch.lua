@@ -4,11 +4,11 @@ CameraWatch.__index = CameraWatch
 MHT.CameraWatch = CameraWatch
 
 -- Moves follow the camera, so camera use while an item moves or a pile is made breaks the result.
--- This notices mouse drags and character movement, and turns off the camera and editor keys.
--- It only listens while it watches, and gives the events and keys back when it stops.
+-- This notices mouse drags, character movement, zoom and the camera and editor keys, and reports
+-- them so the work can stop. It only listens, so the player's keys always keep working.
 
--- What each mode watches. Turning and resizing don't follow the camera, so "keys" only blocks keys.
--- A capture needs the item keys, so it keeps them.
+-- What each mode watches. Turning and resizing don't follow the camera, so "keys" only watches keys.
+-- A capture needs the item keys, so it leaves them alone.
 local MODES = {
     prepare = { drags = true, walking = true, cameraKeys = true, zoom = true, itemKeys = true },
     move = { drags = true, cameraKeys = true, itemKeys = true },
@@ -18,11 +18,14 @@ local MODES = {
 
 -- While preparing, a press this short is a click, not a camera drag.
 local CLICK_SECONDS = 0.25
+local ZOOM_TOLERANCE = 0.01
 
 local CAMERA_ACTIONS = { "TURNLEFT", "TURNRIGHT", "PITCHUP", "PITCHDOWN", "MOVEANDSTEER", "NEXTVIEW", "PREVVIEW",
     "SETVIEW1", "SETVIEW2", "SETVIEW3", "SETVIEW4", "SETVIEW5", "FLIPCAMERAYAW" }
 -- Zoom doesn't change which way moves go, but it does change the spot under the cursor.
 local ZOOM_ACTIONS = { "CAMERAZOOMIN", "CAMERAZOOMOUT" }
+local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    LMETA = true, RMETA = true }
 
 local DRAG_EVENTS = { "PLAYER_STARTED_LOOKING", "PLAYER_STOPPED_LOOKING", "PLAYER_STARTED_TURNING",
     "PLAYER_STOPPED_TURNING" }
@@ -31,38 +34,42 @@ local function now()
     return GetTime and GetTime() or 0
 end
 
-function CameraWatch.New(api, onUsed, onBlocked)
-    local self = setmetatable({ api = api, onUsed = onUsed, onBlocked = onBlocked,
-        looking = false, turning = false, buttons = {} }, CameraWatch)
+local function zoom()
+    return GetCameraZoom and GetCameraZoom() or 0
+end
+
+function CameraWatch.New(api, onUsed)
+    local self = setmetatable({ api = api, onUsed = onUsed, looking = false, turning = false, watched = {} },
+        CameraWatch)
     self.events = CreateFrame("Frame")
     self.events:SetScript("OnEvent", function(_, event, ...) self:OnEvent(event, ...) end)
-    for _, kind in ipairs({ "camera", "editor" }) do
-        local button = CreateFrame("Button", self:ButtonName(kind), UIParent)
-        button:RegisterForClicks("AnyDown")
-        button:SetScript("OnClick", function()
-            if self.mode then self.onBlocked(self.mode, kind) end
-        end)
-        self.buttons[kind] = button
-    end
-    self.bindingOwner = CreateFrame("Frame")
+    -- Hears every key press and passes it on unchanged.
+    local listener = CreateFrame("Frame", nil, UIParent)
+    listener:EnableKeyboard(true)
+    pcall(listener.SetPropagateKeyboardInput, listener, true)
+    listener:SetScript("OnKeyDown", function(_, key) self:KeyDown(key) end)
+    listener:Hide()
+    self.listener = listener
     self:SetHousingParent(UIParent)
     return self
 end
 
-function CameraWatch:ButtonName(kind)
-    return kind == "editor" and "MouseHousingToolsEditorKeyBinding" or "MouseHousingToolsCameraBinding"
+-- In the housing editor, only its child frames stay visible, and hidden frames hear no keys.
+function CameraWatch:SetHousingParent(parent)
+    local listener = self.listener
+    listener:SetParent(parent)
+    listener:ClearAllPoints()
+    listener:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
+    listener:SetSize(1, 1)
+    self:Listen(self.mode ~= nil)
 end
 
--- In the housing editor, only its child frames stay visible, and hidden buttons can't take clicks.
-function CameraWatch:SetHousingParent(parent)
-    for _, button in pairs(self.buttons) do
-        button:SetParent(parent)
-        button:ClearAllPoints()
-        button:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 2, 2)
-        button:SetSize(1, 1)
-        button:SetAlpha(0)
-        button:Show()
+function CameraWatch:Listen(on)
+    local listener = self.listener
+    if on and not listener:GetPropagateKeyboardInput() and not InCombatLockdown() then
+        listener:SetPropagateKeyboardInput(true)
     end
+    listener:SetShown(on and listener:GetPropagateKeyboardInput())
 end
 
 -- Runs every frame, with one of the modes above or nil.
@@ -83,49 +90,50 @@ function CameraWatch:Start(mode)
         for _, event in ipairs(DRAG_EVENTS) do self.events:RegisterEvent(event) end
     end
     if rules.walking then self.events:RegisterEvent("PLAYER_STARTED_MOVING") end
-    self:BlockKeys(rules)
+    self.zoom = rules.zoom and zoom() or nil
+    self:WatchKeys(rules)
+    self:Listen(true)
 end
 
 -- Events stop here, so a drag can't be followed past a stop.
 function CameraWatch:Stop()
-    self.mode, self.rules, self.looking, self.turning, self.pressedAt = nil, nil, false, false, nil
+    self.mode, self.rules, self.looking, self.turning, self.pressedAt, self.zoom = nil, nil, false, false, nil, nil
     self.events:UnregisterAllEvents()
-    self:FreeKeys()
+    self:Listen(false)
+    self.watched = {}
 end
 
--- While watching, blocked keys go to hidden buttons, so they do nothing. Editor keys win over camera
--- keys, and the item keys a capture uses are never blocked.
-function CameraWatch:BlockKeys(rules)
-    if InCombatLockdown() then return end
-    local itemKeys, taken = {}, {}
+-- The keys that stop the work, and what each one counts as. The item keys a capture uses never do.
+function CameraWatch:WatchKeys(rules)
+    local watched, itemKeys = {}, {}
     for _, key in ipairs(self.api:ItemKeys()) do itemKeys[key] = true end
-    local function bind(key, kind)
-        if taken[key] or itemKeys[key] and not rules.itemKeys then return end
-        taken[key] = true
-        SetOverrideBindingClick(self.bindingOwner, true, key, self:ButtonName(kind), key)
-        self.blocking = true
+    local function watch(key, kind)
+        if watched[key] or itemKeys[key] and not rules.itemKeys then return end
+        watched[key] = kind
     end
-    for _, key in ipairs(self.api:EditorKeys()) do bind(key, "editor") end
+    for _, key in ipairs(self.api:EditorKeys()) do watch(key, "keys") end
     if rules.itemKeys then
-        for key in pairs(itemKeys) do bind(key, "editor") end
+        for key in pairs(itemKeys) do watch(key, "keys") end
     end
-    local function block(actions)
-        for _, action in ipairs(actions) do
-            for _, key in ipairs({ GetBindingKey(action) }) do bind(key, "camera") end
+    local function actions(list, kind)
+        for _, action in ipairs(list) do
+            for _, key in ipairs({ GetBindingKey(action) }) do watch(key, kind) end
         end
     end
-    if rules.cameraKeys then block(CAMERA_ACTIONS) end
-    if rules.zoom then block(ZOOM_ACTIONS) end
+    if rules.cameraKeys then actions(CAMERA_ACTIONS, "camera") end
+    if rules.zoom then actions(ZOOM_ACTIONS, "zoom") end
+    self.watched = watched
 end
 
-function CameraWatch:FreeKeys()
-    if not self.blocking then return end
-    if InCombatLockdown() then
-        self.events:RegisterEvent("PLAYER_REGEN_ENABLED")
-        return
-    end
-    ClearOverrideBindings(self.bindingOwner)
-    self.blocking = false
+-- Bindings name keys with their modifiers, such as SHIFT-A. WoW uses the plain key when the
+-- combination has no binding of its own.
+function CameraWatch:KeyDown(key)
+    if not self.mode or MODIFIERS[key] then return end
+    local full = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+        .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+    local kind = self.watched[full]
+    if not kind and full ~= key and (GetBindingAction(full) or "") == "" then kind = self.watched[key] end
+    if kind then self:Used(kind) end
 end
 
 function CameraWatch:Dragging()
@@ -133,6 +141,10 @@ function CameraWatch:Dragging()
 end
 
 function CameraWatch:Check(ignoring)
+    if self.zoom and math.abs(zoom() - self.zoom) > ZOOM_TOLERANCE then
+        self:Used("zoom")
+        return
+    end
     if not self.rules.drags then return end
     local dragging = self:Dragging()
     if self.mode == "prepare" then
@@ -148,10 +160,10 @@ function CameraWatch:Check(ignoring)
     end
 end
 
--- Report before giving the keys back, since that can end a capture.
 function CameraWatch:Used(kind)
-    self.onUsed(kind, self.mode)
-    if self.mode then self:Stop() end
+    local mode = self.mode
+    self:Stop()
+    self.onUsed(kind, mode)
 end
 
 -- Selecting an item and dragging the camera use the same mouse button. The click that selected
@@ -173,11 +185,6 @@ function CameraWatch:IgnoringSelectionClick()
 end
 
 function CameraWatch:OnEvent(event, ...)
-    if event == "PLAYER_REGEN_ENABLED" then
-        self.events:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        if not self.mode then self:FreeKeys() end
-        return
-    end
     if not self.mode then return end
     if event == "PLAYER_STARTED_MOVING" then
         self:Used("character")

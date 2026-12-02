@@ -23,7 +23,7 @@ local MAX_ASIDE_STEPS = 10
 function Placement:ResetPreparation()
     self.copiesCreated = 0
     self.copyDelay, self.copyRetries, self.retryDelay = COPY_DELAY, 0, nil
-    self.cursor, self.cursorAway, self.returnHold = nil, false, nil
+    self.cursor, self.cursorAway, self.returnHold, self.cursorNote = nil, false, nil, nil
     self.hoverGUID, self.hoverX, self.hoverY, self.still = nil, nil, nil, 0
     self.pile, self.detectFrames = nil, 0
     self.asideGUID, self.asideSteps, self.asideTotal, self.inPile = nil, 0, nil, {}
@@ -66,7 +66,6 @@ end
 -- its spot. Once back, it must hold still there, like the first hover.
 function Placement:CursorReady(elapsed)
     local x, y = GetCursorPosition()
-    local wasAway, wasHolding = self.cursorAway, self.returnHold ~= nil
     if math.abs(x - self.cursor.x) + math.abs(y - self.cursor.y) > CURSOR_TOLERANCE then
         if self.state == "copy" and self.api:HasPendingCopy() then
             -- The pending copy follows the cursor; cancel it before it lands elsewhere.
@@ -79,12 +78,14 @@ function Placement:CursorReady(elapsed)
         if self.returnHold >= SOURCE_HOLD then self.cursorAway, self.returnHold = false, nil end
     end
 
-    if wasAway ~= self.cursorAway or wasHolding ~= (self.returnHold ~= nil) then
-        self.notify(self.returnHold and "Hold the cursor still to continue."
-            or self.cursorAway and "Cursor moved. Put it back where it was to continue."
-            or self.status, self:Completed(), #self.plan.items)
+    local waiting = self:StateInfo().cursor
+    local note = waiting and (self.returnHold and "Hold the cursor still to continue."
+        or self.cursorAway and "Cursor moved. Put it back where it was to continue.") or nil
+    if note ~= self.cursorNote then
+        self.cursorNote = note
+        self.notify(note or self.status, self:Completed(), #self.plan.items)
     end
-    if self.cursorAway and self:StateInfo().cursor then
+    if self.cursorAway and waiting then
         self.age = 0
         return false
     end
@@ -358,7 +359,7 @@ State.asideexpert = { update = function(self)
     if self:EnsureMode("ExpertDecor") then self:AskAsideClick() end
 end }
 
-State.asideselect = { cursor = true, waits = true, update = Placement.UpdateAsideSelection }
+State.asideselect = { waits = true, update = Placement.UpdateAsideSelection }
 
 State.asidemoving = { waits = true, update = Placement.StepAside }
 

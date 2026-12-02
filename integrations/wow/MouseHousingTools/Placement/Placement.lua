@@ -18,6 +18,10 @@ local function resultName(result)
     return "Unknown housing error"
 end
 
+-- What to ask the player not to do, by what stopped the work.
+Placement.DONT = { camera = "move the camera", character = "move your character", zoom = "zoom",
+    keys = "press editor keys" }
+
 local function copiesPlaced(count)
     return string.format("%d %s placed.", count, count == 1 and "copy was" or "copies were")
 end
@@ -27,11 +31,13 @@ local function endMessage(placement)
     return string.format("Build ended. %d of %d items placed.", placement:CountItems("saved"), #placement.items)
 end
 
-function Placement.New(api, notify)
+-- The window can rebuild a shape for another item.
+function Placement.New(api, notify, replan)
     return setmetatable({
         api = api,
         motion = MHT.Motion.New(api),
         notify = notify,
+        replan = replan,
         state = "idle",
         items = {},
     }, Placement)
@@ -83,10 +89,6 @@ function Placement:Start(plan, stage)
     if not self.api:Active() then
         return nil, "Open the housing editor first."
     end
-    -- A copy goes wherever the cursor points, and a selected item would get in the way.
-    if stage == "preparing" and self.api:IsSelected() then
-        return nil, "Click an empty spot to deselect the item first."
-    end
     if not MHT.Plan.SingleItem(plan) then
         return nil, "This plan uses more than one item; building supports one item for now."
     end
@@ -102,6 +104,10 @@ function Placement:Start(plan, stage)
     self:ResetPreparation()
 
     self.saved = self.api:SaveSettings()
+    if stage == "preparing" and self.api:IsSelected() then
+        pcall(self.api.Cancel, self.api)
+        self:EnsureMode("BasicDecor")
+    end
 
     if self.fromPile then
         self.api:UsePlacementSettings()
@@ -134,9 +140,16 @@ end
 function Placement:UseSource(item)
     local required = self.plan.requires
     if required and item.decorID ~= required then
-        local name = MHT.Housing:ItemName(required) or MHT.ItemProfiles.Logged(required).name
-            or ("decor item " .. required)
-        return nil, "Use " .. name .. " for this model."
+        local plan, reason
+        if self.replan and self:Completed() == 0 then plan, reason = self.replan(item.decorID) end
+        if not plan then
+            if reason then return nil, reason end
+            local name = MHT.Housing:ItemName(required) or MHT.ItemProfiles.Logged(required).name
+                or ("decor item " .. required)
+            return nil, "Use " .. name .. " for this model."
+        end
+        self.plan = plan
+        self:ResetItems(#plan.items)
     end
     self.source = item
     return true
@@ -196,12 +209,11 @@ function Placement:WatchingCamera()
 end
 
 function Placement:CameraUsed(kind)
-    local watching = self:WatchingCamera()
+    local watching, dont = self:WatchingCamera(), Placement.DONT[kind]
     if watching == "prepare" then
-        self:Abort(kind == "character" and "Preparation stopped. Please don't move your character."
-            or "Preparation stopped. Please don't move the camera.")
-    elseif watching == "move" and self:CheckBuildContext() then
-        self:Interrupt("Build paused. Please don't move the camera while an item moves.")
+        self:Abort("Preparation stopped. Please don't " .. dont .. ".")
+    elseif (watching == "move" or watching == "keys" and self.state == "moving") and self:CheckBuildContext() then
+        self:Interrupt("Build paused. Please don't " .. dont .. " while an item moves.")
     else
         return nil
     end
