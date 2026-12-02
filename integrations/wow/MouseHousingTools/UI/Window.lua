@@ -556,7 +556,9 @@ function Window:Update(elapsed)
     end
     self.notices:Update(elapsed)
     local placement = self.placement
-    self.notices:ShowCursorSpot(placement.cursorAway and placement.cursor, placement.returnHold ~= nil)
+    -- The cross only shows while the step waits for the cursor. The aside click can land anywhere on the copy.
+    local away = placement.cursorAway and placement:StateInfo().cursor and placement.cursor
+    self.notices:ShowCursorSpot(away or nil, placement.returnHold ~= nil)
     self.developer:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())
@@ -565,7 +567,8 @@ function Window:Update(elapsed)
         self:WatchMoveSelection()
         if self.mover:Capturing() then self.settingsPanel:Section():Refresh() end
     end
-    self.chrome:SetSuppressed(self.placement:Busy())
+    -- The storage stays up until the item to copy is chosen, since the player may still need to place it.
+    self.chrome:SetSuppressed(self.placement:Busy() and self.placement.state ~= "arming")
 end
 
 function Window:OnEvent(event, ...)
