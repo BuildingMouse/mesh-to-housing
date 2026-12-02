@@ -37,12 +37,11 @@ function Window.New(settings, uiState)
     self.placement = MHT.Placement.New(MHT.Housing, function(message, completed, total)
         self:OnPlacementMessage(message, completed, total)
     end)
-    self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end,
-        function(mode, keys) self:OnKeyBlocked(mode, keys) end)
+    self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end)
     self.notices = MHT.Notices.New()
     self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
         self:OnMoveMessage(message, halted, rule)
-    end, self.camera)
+    end)
     self:CreateFrame()
     self.developer = MHT.DeveloperWindow.New(self)
     self.settingsPanel = MHT.SettingsPanel.New(self, self.frame)
@@ -444,17 +443,6 @@ function Window:OnCameraUsed(kind)
     if not message then return end
     self.notices:Show(message, placement:Paused() and function() return placement:Paused() end or nil)
     if not self.frame:IsShown() then self:Toggle() end
-end
-
-function Window:OnKeyBlocked(mode, keys)
-    local preparing = mode == "prepare"
-    if keys == "editor" then
-        self.notices:Show(preparing and "Editor keys are off while copies are made."
-            or mode == "capture" and "Editor keys are off while capturing." or "Editor keys are off while an item moves.")
-    else
-        self.notices:Show(preparing and "Camera keys and zoom are off while copies are made."
-            or mode == "capture" and "Camera keys are off while capturing." or "Camera keys are off while an item moves.")
-    end
 end
 
 function Window:WatchCamera()

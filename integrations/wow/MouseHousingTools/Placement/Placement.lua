@@ -18,6 +18,10 @@ local function resultName(result)
     return "Unknown housing error"
 end
 
+-- What to ask the player not to do, by what stopped the work.
+Placement.DONT = { camera = "move the camera", character = "move your character", zoom = "zoom",
+    keys = "press editor keys" }
+
 local function copiesPlaced(count)
     return string.format("%d %s placed.", count, count == 1 and "copy was" or "copies were")
 end
@@ -196,12 +200,11 @@ function Placement:WatchingCamera()
 end
 
 function Placement:CameraUsed(kind)
-    local watching = self:WatchingCamera()
+    local watching, dont = self:WatchingCamera(), Placement.DONT[kind]
     if watching == "prepare" then
-        self:Abort(kind == "character" and "Preparation stopped. Please don't move your character."
-            or "Preparation stopped. Please don't move the camera.")
-    elseif watching == "move" and self:CheckBuildContext() then
-        self:Interrupt("Build paused. Please don't move the camera while an item moves.")
+        self:Abort("Preparation stopped. Please don't " .. dont .. ".")
+    elseif (watching == "move" or watching == "keys" and self.state == "moving") and self:CheckBuildContext() then
+        self:Interrupt("Build paused. Please don't " .. dont .. " while an item moves.")
     else
         return nil
     end
