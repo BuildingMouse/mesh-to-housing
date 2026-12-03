@@ -273,7 +273,7 @@ function Preview:Paint()
     local world = { low = { math.huge, math.huge, math.huge }, high = { -math.huge, -math.huge, -math.huge } }
     local span = source and { low = { math.huge, math.huge, math.huge }, high = { -math.huge, -math.huge, -math.huge } }
         or { low = { 0, 0, 0 }, high = { 0, 0, 0 } }
-    -- Without a room, the view centers on the plan's items and leaves out the source.
+    -- `world` leaves out the source.
     local function include(vertex, p, isSource)
         for a = 1, 2 do low[a], high[a] = math.min(low[a], p[a]), math.max(high[a], p[a]) end
         for a = 1, 3 do
@@ -314,36 +314,14 @@ function Preview:Paint()
         local view = self:View()
         local width = self.compact and w - 16 or w * view.coverage
         local height = self.compact and h - 16 or h * view.coverage
-        -- With a room, the view frames the room, so the pile and the room keep their place whatever the shape.
-        -- "None" still frames the default room without drawing it.
-        local framedRoom = self.roomID and (MHT.Rooms.Get(self.roomID) or MHT.Rooms.Get(MHT.Rooms.DEFAULT_ID))
-        local place = framedRoom and roomPlace(plan, framedRoom)
-        if place then
-            low, high = { math.huge, math.huge }, { -math.huge, -math.huge }
-            span = { low = { math.huge, math.huge, math.huge }, high = { -math.huge, -math.huge, -math.huge } }
-            local halfWidth, halfDepth = framedRoom.width / 2, framedRoom.depth / 2
-            for _, x in ipairs({ place.middle[1] - halfWidth, place.middle[1] + halfWidth }) do
-                for _, y in ipairs({ place.middle[2] - halfDepth, place.middle[2] + halfDepth }) do
-                    for _, z in ipairs({ place.floor, place.floor + framedRoom.height }) do
-                        local vertex = { x, y, z }
-                        local p = project(vertex)
-                        for a = 1, 2 do low[a], high[a] = math.min(low[a], p[a]), math.max(high[a], p[a]) end
-                        for a = 1, 3 do
-                            span.low[a], span.high[a] = math.min(span.low[a], vertex[a]), math.max(span.high[a], vertex[a])
-                        end
-                    end
-                end
-            end
-        end
+        -- Frame the pile and the items, then keep that view while the settings change.
         local center = { (span.low[1] + span.high[1]) / 2, (span.low[2] + span.high[2]) / 2,
             (span.low[3] + span.high[3]) / 2 }
         local projected = project(center)
         framing = { center = center,
             scale = math.min(width / math.max(0.01, high[1] - low[1]), height / math.max(0.01, high[2] - low[2])),
             shift = { (low[1] + high[1]) / 2 - projected[1], (low[2] + high[2]) / 2 - projected[2] },
-            floor = place and place.floor or floor or source and source.z or world.low[3],
-            middle = place and place.middle or #plan.items > 0
-                and { (world.low[1] + world.high[1]) / 2, (world.low[2] + world.high[2]) / 2 } or { 0, 0 } }
+            floor = floor or source and source.z or world.low[3] }
         if not self.compact then self.framing = framing end
     end
     local scale = framing.scale * self.zoom
@@ -363,7 +341,9 @@ function Preview:Paint()
     local room = not self.compact and MHT.Rooms.Get(self.roomID)
     floor = framing.floor
     if room then
-        for _, line in ipairs(MHT.Rooms.Lines(room, framing.middle, floor, self.yaw)) do
+        local place = roomPlace(plan, room)
+        floor = place.floor
+        for _, line in ipairs(MHT.Rooms.Lines(room, place.middle, floor, self.yaw)) do
             extra[#extra + 1] = { a = toScreen(line.a), b = toScreen(line.b), owner = ROOM_LINES[line.style] }
         end
     end
