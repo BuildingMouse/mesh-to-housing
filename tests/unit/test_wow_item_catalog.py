@@ -26,7 +26,7 @@ def load_catalog():
     runtime = LuaRuntime(unpack_returned_tuples=True)
     state = runtime.table()
     for name in ('Util.lua', 'Items/ItemProfiles.lua', 'Items/RotationAxes.lua',
-                 'Items/BuildingBlocks.lua', 'Items/ItemCatalog.lua'):
+                 'Items/BuildingBlocks.lua', 'Items/WallDecor.lua', 'Items/ItemCatalog.lua'):
         runtime.execute((ADDON / name).read_text(), 'MouseHousingTools', state)
     return runtime, state
 
@@ -59,6 +59,21 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
     assert state['ItemCatalog'][494]['pivots'] is None
     assert len(state['ItemCatalog'][494]['geometry']['parts']) == 2
     assert runtime.eval('function(m) return m.ItemCatalog[23553] == m.BuildingBlocks[23553] end')(state)
+
+
+def test_unlogged_items_resize_from_their_floor_or_wall_side():
+    _, state = load_catalog()
+    profiles = state['ItemProfiles']
+    pivot = lambda decor_id: dict(profiles.ResizePivot(decor_id).items())
+    chair = list(state['ItemCatalog'][494]['dimensions'].values())
+    painting = list(state['ItemCatalog'][388]['dimensions'].values())
+    assert not profiles.OnWall(494) and profiles.OnWall(388) and profiles.OnWall(5131)
+    assert pivot(494) == {'x': 0, 'y': 0, 'z': -chair[2] / 2}
+    assert pivot(388) == {'x': 0, 'y': painting[1] / 2, 'z': 0}
+    assert pivot(23553) == {'x': -1, 'y': -1, 'z': -.2}
+    assert dict(profiles.Calibration(388)['resizePivot'].items()) == pivot(388)
+    assert pivot(999999) == {'x': 0, 'y': 0, 'z': 0}
+    assert all(state['ItemGeometry']['items'][decor_id] for decor_id in state['WallDecor'].keys())
 
 
 def test_building_blocks_are_grouped_before_furniture():
