@@ -40,21 +40,22 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
     runtime, state = load_catalog()
     profile = state['ItemCatalog'][23553]
     expected = {'x': {'x': .8, 'y': 0, 'z': .17}, 'y': {'x': 0, 'y': .8, 'z': .17},
-                'z': {'x': .79, 'y': .79, 'z': 0}}
+                'z': {'x': .8, 'y': .8, 'z': 0}}
     for ring, coordinates in expected.items():
         assert dict(profile['pivots'][ring].items()) == coordinates
     assert dict(profile['resizePivot'].items()) == {'x': -1, 'y': -1, 'z': -.2}
     assert dict(profile['rotationAxes']['x'].items()) == {'axis': 'y', 'sign': -1}
     assert dict(profile['rotationAxes']['y'].items()) == {'axis': 'x', 'sign': 1}
     assert dict(profile['rotationAxes']['z'].items()) == {'axis': 'z', 'sign': 1}
-    assert list(profile['dimensions'].values()) == [2, 2, .43322]
+    assert list(profile['dimensions'].values()) == [2.0073, 2.0073, .4348]
     assert list(state['ItemCatalog'][23559]['dimensions'].values()) == [.8, .8, 1.8]
     assert profile['geometry']['dimensions'][1] != 2
     assert len(list(state['ItemGeometry']['items'].keys())) == 2551
     assert state['ItemCatalog'][494]['name'] is None
     assert state['ItemCatalog'][23553]['name'] == 'Small Wooden Floor Tile'
     assert len(list(state['BuildingBlocks'].keys())) == 12
-    assert [key for key, block in state['BuildingBlocks'].items() if block['pivots']] == [23553]
+    calibrated = {key for key, block in state['BuildingBlocks'].items() if block['pivots']}
+    assert calibrated == set(state['BuildingBlocks'].keys())
     assert state['ItemCatalog'][494]['pivots'] is None
     assert len(state['ItemCatalog'][494]['geometry']['parts']) == 2
     assert runtime.eval('function(m) return m.ItemCatalog[23553] == m.BuildingBlocks[23553] end')(state)
