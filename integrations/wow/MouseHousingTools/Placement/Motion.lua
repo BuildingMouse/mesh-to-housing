@@ -13,13 +13,9 @@ local SHORTEST = 0.008
 -- Shift changing while keys are down costs up to a frame at the wrong speed, so too many changes are reported.
 local FLIPS, FLIP_SECONDS = 3, 10
 
--- Measured editor speeds: units, scale or degrees per second. Moves are in the units of the item models.
--- Holding Right for 31.97 s moved a large wall tile 8 of its widths.
-local MOVE_SPEED = 8 * 4.0109 / 31.97
--- Holding Scale down for 4 s from 100% left the item at 22%.
-local SHRINK_SPEED = (1 - 0.22) / 4
-Motion.StandardProfile = { right = MOVE_SPEED, forward = MOVE_SPEED, up = MOVE_SPEED,
-                           grow = 0.2, shrink = SHRINK_SPEED, rotate = 45, firstRotationAxis = 1 }
+-- Measured editor speeds: units, scale or degrees per second.
+Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow = 0.195, shrink = 0.195,
+                           rotate = 45, firstRotationAxis = 1 }
 
 -- How many times faster each kind of edit goes while the player holds Shift, measured in game.
 Motion.ShiftSpeeds = { move = 5, resize = 2.5, turn = 2 }
