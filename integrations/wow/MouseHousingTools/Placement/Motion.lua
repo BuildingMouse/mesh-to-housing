@@ -8,11 +8,13 @@ local copy = MHT.Util.Copy
 -- up, so time held with Shift counts for more.
 
 local PHASE_WAIT = 0.08
+-- A key is held for at least a frame, so a shorter press would overshoot by more than it moves.
+local SHORTEST = 0.008
 -- Shift changing while keys are down costs up to a frame at the wrong speed, so too many changes are reported.
 local FLIPS, FLIP_SECONDS = 3, 10
 
 -- Measured editor speeds: units, scale or degrees per second.
-Motion.StandardProfile = { right = 1, forward = 1, up = 1, grow = 0.2, shrink = 0.2,
+Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow = 0.195, shrink = 0.195,
                            rotate = 45, firstRotationAxis = 1 }
 
 -- How many times faster each kind of edit goes while the player holds Shift, measured in game.
@@ -25,7 +27,7 @@ function Motion.Phases(edit, profile)
     for _, axis in ipairs({ { "x", "right", "Right", "Left" }, { "y", "forward", "Forward", "Back" },
                             { "z", "up", "Up", "Down" } }) do
         local value = edit[axis[1]] or 0
-        if value ~= 0 then
+        if math.abs(value) / profile[axis[2]] >= SHORTEST then
             move[#move + 1] = { name = value > 0 and axis[3] or axis[4], duration = math.abs(value) / profile[axis[2]] }
         end
     end
@@ -41,8 +43,11 @@ function Motion.Phases(edit, profile)
     end
     local result = { translation }
     if resizing then result[2] = resizing end
-    local turns = edit.turns or {}
-    if (turns.x or 0) ~= 0 or (turns.y or 0) ~= 0 or (turns.z or 0) ~= 0 then
+    local turns = {}
+    for axis, angle in pairs(edit.turns or {}) do
+        if math.abs(angle) / profile.rotate >= SHORTEST then turns[axis] = angle end
+    end
+    if next(turns) then
         result[#result + 1] = { mode = "Rotate", label = "Preparing rotation", controls = {} }
         local first, previous = profile.firstRotationAxis or 1, nil
         for i, axis in ipairs({ "x", "y", "z" }) do

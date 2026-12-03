@@ -4,9 +4,8 @@ MHT.ItemProfiles = ItemProfiles
 local finite = MHT.Util.Finite
 
 -- Profiles combine generated geometry with building block measurements.
--- What isn't logged is assumed: all rotation axes and the resize pivot meet
--- at the item's center, the rings turn as RotationAxes.DEFAULT, and the
--- dimensions are unknown.
+-- What isn't logged is assumed: the rotation axes meet at the item's center
+-- and the rings turn as RotationAxes.DEFAULT.
 
 -- Shape previews use this item's size until the real item is known.
 ItemProfiles.DEFAULT_DECOR_ID = 23553
@@ -45,12 +44,26 @@ function ItemProfiles.AsideStep(decorID)
     return { x = step.x or 0, y = step.y or 0, z = step.z or 0 }
 end
 
+function ItemProfiles.OnWall(decorID)
+    return MHT.WallDecor[decorID] == true
+end
+
+-- The back of an item is its +y side.
+function ItemProfiles.ResizePivot(decorID)
+    local logged = point(ItemProfiles.Logged(decorID).resizePivot)
+    if logged then return logged end
+    local d = ItemProfiles.Dimensions(decorID)
+    if not d then return point(ORIGIN) end
+    if ItemProfiles.OnWall(decorID) then return { x = 0, y = d[2] / 2, z = 0 } end
+    return { x = 0, y = 0, z = -d[3] / 2 }
+end
+
 -- Everything Maneuver needs to place the item.
 function ItemProfiles.Calibration(decorID)
     local logged = ItemProfiles.Logged(decorID)
     local pivots = {}
     for _, ring in ipairs(RINGS) do pivots[ring] = point(logged.pivots and logged.pivots[ring]) or point(ORIGIN) end
-    return { pivots = pivots, resizePivot = point(logged.resizePivot) or point(ORIGIN),
+    return { pivots = pivots, resizePivot = ItemProfiles.ResizePivot(decorID),
         axes = MHT.Util.Copy(logged.rotationAxes or MHT.RotationAxes.DEFAULT) }
 end
 
