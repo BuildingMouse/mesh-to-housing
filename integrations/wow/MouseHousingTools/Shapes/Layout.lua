@@ -41,6 +41,7 @@ function Layout.Validate(id, values)
         if choices and not choices[value] then return nil, "Choose a valid " .. key .. "." end
     end
     if values.count % 1 ~= 0 then return nil, "Item count must be a whole number." end
+    if shape.Check then return shape.Check(values) end
     return true
 end
 
