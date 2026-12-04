@@ -148,9 +148,17 @@ function Layout.Build(settings, dimensions)
     if not valid then return nil, reason end
     if not dimensions then return nil, "The item's size is unknown." end
     local shape = Layout.Shapes[id]
-    local items = shape.Placements(values)
-    if values.itemPitch ~= 0 or values.itemYaw ~= 0 or values.itemRoll ~= 0 then
-        local turn = Rotation.FromPitchRollYaw(values.itemPitch, values.itemRoll, values.itemYaw)
+    local turned = values.itemPitch ~= 0 or values.itemYaw ~= 0 or values.itemRoll ~= 0
+    local turn = turned and Rotation.FromPitchRollYaw(values.itemPitch, values.itemRoll, values.itemYaw)
+        or Rotation.Identity()
+    -- The item's size along each of a placement's own axes, after the item rotations.
+    local size = {}
+    for axis = 1, 3 do
+        size[axis] = 0
+        for j = 1, 3 do size[axis] = size[axis] + math.abs(turn[axis][j]) * dimensions[j] end
+    end
+    local items = shape.Placements(values, size)
+    if turned then
         for _, item in ipairs(items) do item.rotation = Rotation.Multiply(item.rotation, turn) end
     end
     local forward, lift = (shape.Offset or Layout.InFront)(items, values, dimensions)

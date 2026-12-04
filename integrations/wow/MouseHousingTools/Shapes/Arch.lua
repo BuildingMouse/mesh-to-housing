@@ -3,15 +3,11 @@ local Arch = { id = "arch", name = "Arch" }
 MHT.Arch = Arch
 local Layout, Plan, Rotation = MHT.Layout, MHT.Plan, MHT.Rotation
 
--- Two straight legs joined by a curve. Items are spread evenly along the path
--- with their tops pointing along it, so tall items join up into one band. The
--- two halves mirror each other, so the count is always even.
-
--- Both styles start with 16 full-size columns, the same width and about the
--- same height, with the legs ending on a joint.
+-- Two straight legs joined by a curve. Items run along the path with their
+-- tops pointing along it.
 Arch.Presets = {
-    rounded = { count = 16, scale = 1, width = 5.84, legHeight = 8, rise = 3.19 },
-    pointed = { count = 16, scale = 1, width = 5.84, legHeight = 6.4, rise = 5.4 },
+    rounded = { count = 14, scale = 1, width = 5.84, legHeight = 8, rise = 3.19 },
+    pointed = { count = 14, scale = 1, width = 5.84, legHeight = 6.4, rise = 5.4 },
 }
 
 Arch.Defaults = MHT.Util.Copy(Arch.Presets.rounded)
@@ -73,16 +69,37 @@ local function along(values, points, distance)
     end
 end
 
-function Arch.Placements(values)
+function Arch.Placements(values, size)
     local points = curve(values)
-    local half = values.legHeight + points[#points].at
-    local count = values.count - values.count % 2
+    local leg, arc = values.legHeight, points[#points].at
+    local count = (values.count - values.count % 2) / 2
+    local thickness = size[1] * values.scale
+    -- The legs get their share of items by length, rounded down so the curve
+    -- keeps enough to look round. Each part spreads its own items evenly.
+    local legItems = math.min(math.floor(count * leg / (leg + arc)), count - 1)
+    local curveItems = count - legItems
+    -- A point on the outside edge of the arch.
+    local function outside(distance)
+        local x, z, dx, dz = along(values, points, distance)
+        return x - dz * thickness / 2, z + dx * thickness / 2
+    end
     local placements = {}
-    for i = 0, count / 2 - 1 do
-        local x, z, dx, dz = along(values, points, (i + 0.5) * 2 * half / count)
+    for i = 0, count - 1 do
+        local x, z, dx, dz
+        if i < legItems then
+            x, z, dx, dz = along(values, points, (i + 0.5) * leg / legItems)
+        else
+            -- Curve items lie along the outside edge, so their outer corners meet and
+            -- none sticks out past the leg below.
+            local ax, az = outside(leg + (i - legItems) * arc / curveItems)
+            local bx, bz = outside(leg + (i - legItems + 1) * arc / curveItems)
+            local length = math.max(math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2), 1e-12)
+            dx, dz = (bx - ax) / length, (bz - az) / length
+            x, z = (ax + bx) / 2 + dz * thickness / 2, (az + bz) / 2 - dx * thickness / 2
+        end
+        -- Both halves face the same way and only tilt toward the middle.
         local left = Rotation.Facing({ x = 0, y = 1, z = 0 }, { x = dx, y = 0, z = dz })
-        -- The right half rises from its own leg too, turned around to face the other way.
-        local right = Rotation.Facing({ x = 0, y = -1, z = 0 }, { x = -dx, y = 0, z = dz })
+        local right = Rotation.Facing({ x = 0, y = 1, z = 0 }, { x = -dx, y = 0, z = dz })
         placements[#placements + 1] = Plan.Placement(x, 0, z, left, values.scale)
         placements[#placements + 1] = Plan.Placement(-x, 0, z, right, values.scale)
     end
