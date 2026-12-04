@@ -285,13 +285,13 @@ local WARNING_MARKS = {
 
 function Tutorial.New(window)
     local state = window.uiState.tutorial
-    if MHT.DEV_MODE or type(state) ~= "table" then state = {} end
+    if type(state) ~= "table" then state = {} end
     state.seen = state.seen or {}
     window.uiState.tutorial = state
     local p = window.placement
     local running = p:HasSession()
     local self = setmetatable({ window = window, state = state, events = {}, hadSession = running,
-        lastStage = p.stage }, Tutorial)
+        lastStage = p.stage, enabled = MHT.preferences.showTutorial }, Tutorial)
     if running then self:SeeTrack() end
     self.guide = MHT.Guide.New(window.frame:GetParent() or UIParent, window.frame, function() self:Close() end,
         function() self:TurnOff() end)
@@ -300,7 +300,7 @@ end
 
 -- The Shapes tab starts with no shape until the player picks one
 function Tutorial:ChoosingShape()
-    return not self.state.off and not self.failed and not self.state.seen.shape and not self.window.hadSettings
+    return self.enabled and not self.failed and not self.state.seen.shape and not self.window.hadSettings
         and not placement(self):HasSession()
 end
 
@@ -315,12 +315,16 @@ end
 function Tutorial:Restart()
     self.state = { seen = {} }
     self.window.uiState.tutorial = self.state
-    self.events, self.current, self.failed = {}, nil, nil
+    self.events, self.current, self.failed, self.warning = {}, nil, nil, nil
+    self.enabled = true
+    MHT.Preferences.TutorialPending(true)
     self.window:Refresh()
 end
 
 function Tutorial:TurnOff()
     self.state.off = true
+    self.enabled = false
+    MHT.Preferences.TutorialPending(false)
     self.current = nil
     self.guide:Hide()
     self.window:Refresh()
@@ -374,7 +378,7 @@ end
 
 
 function Tutorial:Pick()
-    if self.state.off then return nil end
+    if not self.enabled then return nil end
     local seen = self.state.seen
     for _, id in ipairs(SITUATIONS) do
         if not seen[id] and STEPS[id].when(self) then return id end
@@ -408,6 +412,10 @@ end
 
 function Tutorial:Update(elapsed)
     if self:UpdateWarning(elapsed) or self.failed then return end
+    if self.window.optionsOpen then
+        self.guide:Hide()
+        return
+    end
     self:WatchSession()
     local id = self:Pick()
     if id ~= self.current then
@@ -426,6 +434,7 @@ function Tutorial:Update(elapsed)
         return
     end
     if self:Show(step) then
+        if MHT.preferences.showTutorial then MHT.Preferences.TutorialPending(false) end
         self.displayed = true
         self.shownFor = self.shownFor + elapsed
     end

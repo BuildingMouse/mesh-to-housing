@@ -67,14 +67,15 @@ function API:Stored(source)
     return entry, variants
 end
 
--- Copies in storage that match the source's colors.
-function API:Stock(source)
+function API:Stock(source, color)
     local entry, stored = self:Stored(source)
     if not entry then return nil, stored end
     local signature = API.DyeKey(source.dyeSlots)
+    color = color or MHT.preferences and MHT.preferences.storageColor or "same"
+    if color == "none" then signature = "" end
     local stock = { count = 0, variants = {}, name = entry.name, cost = entry.placementCost }
     for _, variant in ipairs(stored) do
-        if API.DyeKey(variant.dyeSlots) == signature then
+        if color == "any" or API.DyeKey(variant.dyeSlots) == signature then
             stock.count = stock.count + variant.numStored
             stock.variants[#stock.variants + 1] = variant.entryVariantID
         end
@@ -82,8 +83,8 @@ function API:Stock(source)
     return stock
 end
 
-function API:CheckStock(source, count)
-    local stock, reason = self:Stock(source)
+function API:CheckStock(source, count, color)
+    local stock, reason = self:Stock(source, color)
     if not stock then return nil, reason end
     if stock.count < count then
         return nil, string.format("%d matching copies in storage; %d needed.", stock.count, count), "stock"
@@ -96,8 +97,8 @@ function API:CheckStock(source, count)
     return stock
 end
 
-function API:BeginCopy(source, remaining)
-    local stock, reason = self:CheckStock(source, remaining)
+function API:BeginCopy(source, remaining, color)
+    local stock, reason = self:CheckStock(source, remaining, color)
     if not stock then error(reason) end
     C_HousingBasicMode.StartPlacingNewDecor(stock.variants[1])
 end

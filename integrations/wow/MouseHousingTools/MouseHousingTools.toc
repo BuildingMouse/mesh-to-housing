@@ -1,11 +1,14 @@
 ## Interface: 120107
 ## Title: Mouse Housing Tools
+## Category: Housing
 ## IconTexture: Interface\AddOns\MouseHousingTools\Media\Logo.tga
 ## Notes: Shape previews and click-assisted housing placement.
 ## Version: @project-version@
 ## SavedVariables: MouseHousingToolsDB
 
 Util.lua
+Preferences.lua
+Bindings.lua
 Geometry\Rotation.lua
 Geometry\Plan.lua
 Geometry\HiddenLines.lua
@@ -24,6 +27,7 @@ Items\BuildingBlocks.lua
 Items\WallDecor.lua
 Items\ItemCatalog.lua
 Placement\Housing.lua
+Placement\HoverCopy.lua
 Placement\Maneuver.lua
 Placement\Motion.lua
 Placement\Placement.lua
@@ -57,6 +61,8 @@ UI\Tabs\SketchPanel.lua
 UI\Tabs\SculptPanel.lua
 UI\Tabs\MovePanel.lua
 UI\SettingsPanel.lua
+UI\AddonSettings.lua
+UI\OptionsPage.lua
 UI\Footer.lua
 UI\CursorMarker.lua
 UI\Guide.lua

@@ -94,6 +94,7 @@ function Placement:Start(plan, stage)
     end
 
     self.plan = plan
+    self.storageColor = MHT.preferences and MHT.preferences.storageColor or "same"
     self.stage = stage
     self.fromPile = stage == "building"
     self:ResetItems(#plan.items)
