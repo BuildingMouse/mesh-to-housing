@@ -13,6 +13,17 @@ function Util.Finite(value)
     return type(value) == "number" and value == value and math.abs(value) < math.huge
 end
 
+function Util.WithShift(key)
+    if key:find("SHIFT%-") then return nil end
+    local prefix = ""
+    for _, modifier in ipairs({ "ALT-", "CTRL-" }) do
+        if key:sub(1, #modifier) == modifier then
+            prefix, key = prefix .. modifier, key:sub(#modifier + 1)
+        end
+    end
+    return prefix .. "SHIFT-" .. key
+end
+
 -- Drops the "File.lua:12: " prefix Lua adds to error messages.
 function Util.ErrorText(reason)
     return (tostring(reason):gsub("^[^\n]-%.lua:%d+: ", ""))

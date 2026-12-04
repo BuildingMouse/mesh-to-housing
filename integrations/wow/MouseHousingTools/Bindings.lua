@@ -30,8 +30,9 @@ function MouseHousingTools_RunBinding(action)
                 if window:Locked() then return end
                 window:SelectMode("move")
             end
-            if not window.frame:IsShown() then window:Toggle() end
-            if action == "move" then window:MoveItem() else window:ToggleCapture() end
+            local opened = not window.frame:IsShown()
+            if opened then window:Toggle() end
+            if action == "move" then window:MoveItem() else window:ToggleCapture(opened) end
         end
     end)
     if not ok then window:OnError(MHT.Util.ErrorText(reason)) end
