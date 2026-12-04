@@ -20,23 +20,26 @@ function Footer.New(window, parent)
     local UI = MHT.UI
     local frame = UI.Surface(parent, 964, 78, "footer")
     self.frame = frame
-    self.count = UI.Heading(frame, "", 14, 12, 170)
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetAllPoints()
+    self.body = body
+    self.count = UI.Heading(body, "", 14, 12, 170)
     self.count:SetWordWrap(false)
-    local clock = MHT.Theme.Icon(frame, "clock", 12)
+    local clock = MHT.Theme.Icon(body, "clock", 12)
     self.clock = clock
     clock:ClearAllPoints()
     clock:SetPoint("TOPLEFT", 14, -35)
-    self.time = UI.Muted(frame, "", 0, 0)
+    self.time = UI.Muted(body, "", 0, 0)
     self.time:ClearAllPoints()
     self.time:SetPoint("LEFT", clock, "RIGHT", 6, 0)
     MHT.Theme.Font(self.time, "value")
-    local timeHint = CreateFrame("Frame", nil, frame)
+    local timeHint = CreateFrame("Frame", nil, body)
     timeHint:SetPoint("TOPLEFT", clock, "TOPLEFT", -4, 5)
     timeHint:SetPoint("BOTTOMRIGHT", self.time, "BOTTOMRIGHT", 4, -3)
     timeHint:EnableMouse(true)
     self.timeHint = timeHint
     UI.Tooltip(timeHint, "Time", "The addon's own work at the measured editor speeds. Clicking copies and waiting for WoW can add time.")
-    self.progress = UI.Bar(frame, 560, MHT.Theme.Colors.rail)
+    self.progress = UI.Bar(body, 560, MHT.Theme.Colors.rail)
     self.progress:SetPoint("TOPLEFT", 14, -52)
     self.progress:EnableMouse(true)
     UI.Tooltip(self.progress, "Progress", "Copies made while preparing, then finished items and the current item's move. An item counts once WoW saves it.")
@@ -48,37 +51,58 @@ function Footer.New(window, parent)
         widget:SetPoint(...)
         return widget
     end
-    self.start = anchor(UI.Button(frame, "Prepare items", 0, 0, 120, function() window:StartPlacement() end, "primary", 40),
+    self.start = anchor(UI.Button(body, "Prepare items", 0, 0, 120, function() window:StartPlacement() end, "primary", 40),
         "TOPRIGHT", -14, -14)
-    self.stop = anchor(UI.Button(frame, "End", 0, 0, 120, function() window:EndPlacement() end, nil, 40),
+    self.stop = anchor(UI.Button(body, "End", 0, 0, 120, function() window:EndPlacement() end, nil, 40),
         "TOPRIGHT", self.start, "TOPLEFT", -8, 0)
-    self.skip = anchor(UI.Button(frame, "Skip item", 0, 0, 120, function() window:SkipItem() end, nil, 40),
+    self.skip = anchor(UI.Button(body, "Skip item", 0, 0, 120, function() window:SkipItem() end, nil, 40),
         "TOPRIGHT", self.stop, "TOPLEFT", -8, 0)
     UI.Tooltip(self.skip, "Skip item", "Leave this item where it is and continue with the next one.")
     self.skip:Hide()
-    self.pile = anchor(UI.Check(frame, "Use existing pile", 0, 0, false, function(checked) window:UseExistingPile(checked) end),
+    self.pile = anchor(UI.Check(body, "Use existing pile", 0, 0, false, function(checked) window:UseExistingPile(checked) end),
         "TOPRIGHT", self.start, "TOPLEFT", -120, -8)
     self.pile:SetLabelWidth(110)
     MHT.Theme.Font(self.pile.label, "secondary")
     UI.Tooltip(self.pile, "Use existing pile", "Skip preparation and move each copy you click from the pile.")
 
     -- The Move tab's actions take the build buttons' places.
-    self.move = anchor(UI.Button(frame, "Move item", 0, 0, 120, function() window:MoveItem() end, "primary", 40),
+    self.move = anchor(UI.Button(body, "Move item", 0, 0, 120, function() window:MoveItem() end, "primary", 40),
         "TOPRIGHT", -14, -14)
     UI.Tooltip(self.move, "Move item", "Move the selected item by the distance, then save it.")
     -- While an item moves, Stop takes the check's place.
-    self.moveStop = anchor(UI.Button(frame, "Stop", 0, 0, 120, function() window:StopMove() end, nil, 40),
+    self.moveStop = anchor(UI.Button(body, "Stop", 0, 0, 120, function() window:StopMove() end, nil, 40),
         "TOPRIGHT", self.move, "TOPLEFT", -8, 0)
     UI.Tooltip(self.moveStop, "Stop", "Stop the move and turn Move on select off. WoW puts the item back.")
-    self.onSelect = anchor(UI.Check(frame, "Move on select", 0, 0, false, function(checked) window:SetMoveOnSelect(checked) end),
+    self.onSelect = anchor(UI.Check(body, "Move on select", 0, 0, false, function(checked) window:SetMoveOnSelect(checked) end),
         "TOPRIGHT", self.move, "TOPLEFT", -120, -8)
     self.onSelect:SetLabelWidth(110)
     MHT.Theme.Font(self.onSelect.label, "secondary")
     UI.Tooltip(self.onSelect, "Move on select", "Every item you click in Advanced mode moves by the distance and is saved.")
-    self.status = UI.Muted(frame, "", 14, 61, 936)
+    self.status = UI.Muted(body, "", 14, 61, 936)
+    -- Shown instead of everything else while the settings page is open.
+    self.done = anchor(UI.Button(frame, "Done", 0, 0, 120, function() window:CloseOptions() end, "primary", 40),
+        "TOPRIGHT", -14, -14)
+    self.note = UI.Muted(frame, "", 14, 0)
+    self.note:ClearAllPoints()
+    self.note:SetPoint("LEFT", 14, 0)
+    self.note:SetPoint("RIGHT", self.done, "LEFT", -14, 0)
+    self:SetOptions(false)
     self:SetMode("build")
     frame:HookScript("OnSizeChanged", function() self:Resize() end)
     return self
+end
+
+function Footer:SetOptions(open)
+    if self.optionsOpen == open then return end
+    self.optionsOpen = open
+    self.body:SetShown(not open)
+    self.done:SetShown(open)
+    self.note:SetShown(open)
+    self.note:SetText("")
+end
+
+function Footer:SetNote(text)
+    self.note:SetText(text)
 end
 
 function Footer:SetCompact(compact)

@@ -16,10 +16,27 @@ local function stopOnError(action, ...)
     end
 end
 
+local function showHelp()
+    local version = C_AddOns.GetAddOnMetadata(addonName, "Version")
+    if not version or version == "" or version:find("@", 1, true) then version = "development" end
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Mouse Housing Tools|r (" .. version .. ")")
+    for _, line in ipairs({
+        "/mht - Open or close the window.",
+        "/mht settings - Open the settings.",
+        "/mht resetwindow - Center the window, reset its size and all shape settings, and end any build.",
+        "/mht tips - Restart the tutorial.",
+        "/mht help - Show these commands. /mousehousingtools also works.",
+        "Set keys in the settings (gear button) or in Options > Key Bindings.",
+    }) do
+        DEFAULT_CHAT_FRAME:AddMessage(line)
+    end
+end
+
 local function initialize()
-    MouseHousingToolsDB = MouseHousingToolsDB or {}
+    if type(MouseHousingToolsDB) ~= "table" then MouseHousingToolsDB = {} end
     local db = MouseHousingToolsDB
 
+    MHT.Preferences.Load(db)
     local hadSettings = db.settings ~= nil
     db.settings = MHT.Layout.Load(db.settings or {})
     db.ui = db.ui or {}
@@ -33,21 +50,23 @@ local function initialize()
     SlashCmdList.MOUSEHOUSINGTOOLS = function(message)
         local command = strtrim(string.lower(message or ""))
 
-        if command == "start" then
-            MHT.window:StartPlacement()
-        elseif command == "stop" or command == "end" or command == "abort" then
-            MHT.window:EndPlacement()
-        elseif command == "show" or command == "settings" then
-            MHT.editorControls:Show()
-            if not MHT.window.frame:IsShown() then MHT.window:Toggle() end
-        elseif command == "hide" then
-            MHT.window.frame:Hide()
+        if command == "help" or command == "?" then
+            showHelp()
+            return
+        elseif command == "resetwindow" then
+            MHT.window:ResetWindow()
+            DEFAULT_CHAT_FRAME:AddMessage("Mouse Housing Tools: window, shape settings and build reset.")
+            return
+        elseif command == "settings" then
+            MHT.window:OpenOptions()
         elseif command == "tips" then
             MHT.window.tutorial:Restart()
             if not MHT.window.frame:IsShown() then MHT.window:Toggle() end
-        else
-            MHT.editorControls:Show()
+        elseif command == "" then
             MHT.window:Toggle()
+        else
+            DEFAULT_CHAT_FRAME:AddMessage("Mouse Housing Tools: unknown command. Type /mht help for commands.")
+            return
         end
 
         if not MHT.Housing:Available() then
@@ -67,6 +86,7 @@ local function initialize()
         "UPDATE_BINDINGS",
         "HOUSING_DECOR_PRECISION_SUBMODE_CHANGED",
         "HOUSING_EXPERT_MODE_SELECTED_TARGET_CHANGED",
+        "PLAYER_LOGIN",
     }) do
         events:RegisterEvent(event)
     end
@@ -76,18 +96,27 @@ local function initialize()
     end)
 
     MHT.editorControls:Sync()
+    if IsLoggedIn() then MHT.AddonSettings.Register() end
 end
 
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_LOADED" then
         if (...) == addonName then
             initialize()
+        elseif (...) == "Blizzard_HousingControls" and MHT.editorControls then
+            MHT.editorControls:Attach()
             events:UnregisterEvent("ADDON_LOADED")
         end
         return
     end
 
     if not MHT.window then return end
+
+    if event == "PLAYER_LOGIN" then
+        MHT.AddonSettings.Register()
+        events:UnregisterEvent("PLAYER_LOGIN")
+        return
+    end
 
     stopOnError(MHT.window.OnEvent, MHT.window, event, ...)
 

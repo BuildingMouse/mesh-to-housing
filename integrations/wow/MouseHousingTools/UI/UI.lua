@@ -137,6 +137,7 @@ end
 local function buttonLook(button, style)
     local selected, hovered, pressed = button.selected, button.hovered, button.pressed
     if button:IsEnabled() == false then
+        if style == "icon" then return nil, Colors.muted end
         local skin = style == "tab" and (selected and "tabDisabledSelected" or "tabDisabled")
             or style ~= "disclosure" and (selected and "disabledSelected" or "disabled") or nil
         return skin, selected and Colors.gold or Colors.muted
@@ -179,6 +180,7 @@ function UI.Button(parent, text, x, y, width, onClick, style, height)
         if button.icon then
             local iconColor = disabled and color or (button.hovered or button.expanded) and Colors.gold or Colors.muted
             button.icon:SetVertexColor(unpack(iconColor))
+            button.icon:SetAlpha(disabled and style == "icon" and 0.4 or 1)
         end
     end
     function button:SetSelected(selected) self.selected = selected; paint() end

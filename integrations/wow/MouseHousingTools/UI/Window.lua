@@ -42,11 +42,16 @@ function Window.New(settings, uiState, hadSettings)
     self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
         self:OnMoveMessage(message, halted, rule)
     end)
+    self.hoverCopy = MHT.HoverCopy.New(MHT.Housing, function(message)
+        self:SetStatus(message)
+        self:UpdateControls()
+    end)
     self:CreateFrame()
     self.developer = MHT.DeveloperWindow.New(self)
     self.settingsPanel = MHT.SettingsPanel.New(self, self.frame)
     self:CreatePreview()
     self.footer = MHT.Footer.New(self, self.frame)
+    self.options = MHT.OptionsPage.New(self, self.frame)
     self.compact = self.uiState.compact == true
     self:Layout()
     self:ApplySavedPosition(UIParent)
@@ -80,7 +85,14 @@ function Window:CreateFrame()
         frame:StopMovingOrSizing()
         self:SavePosition()
     end)
-    frame:SetScript("OnHide", function() self:SavePosition() end)
+    frame:SetScript("OnHide", function()
+        self:SavePosition()
+        -- Opening the editor closes every window Escape closes. This one comes back once the editor is up.
+        local editor = HouseEditorFrame
+        if C_HouseEditor and C_HouseEditor.IsHouseEditorActive() and not (editor and editor:IsShown()) then
+            self.reopenInEditor = true
+        end
+    end)
     -- Escape closes the window.
     _G.MouseHousingToolsWindow = frame
     table.insert(UISpecialFrames, "MouseHousingToolsWindow")
@@ -109,15 +121,15 @@ function Window:CreateFrame()
     self.sizeButton:ClearAllPoints()
     self.sizeButton:SetPoint("TOPRIGHT", self.close, "TOPLEFT", -6, 0)
     UI.Tooltip(self.sizeButton, "Window size", "Switch between the full window and a small preview. Drag the bottom-right corner to resize either one.")
-    self.tipsButton = UI.IconButton(frame, "help", 0, 0, 28, 14, function() self.tutorial:Restart() end)
-    self.tipsButton:ClearAllPoints()
-    self.tipsButton:SetPoint("TOPRIGHT", self.sizeButton, "TOPLEFT", -6, 0)
-    UI.Tooltip(self.tipsButton, "Tips", "Show the tips from the start again.")
+    self.settingsButton = UI.IconButton(frame, "gear", 0, 0, 28, 14, function() self:ToggleOptions() end)
+    self.settingsButton:ClearAllPoints()
+    self.settingsButton:SetPoint("TOPRIGHT", self.sizeButton, "TOPLEFT", -6, 0)
+    UI.Tooltip(self.settingsButton, "Settings", "Addon settings, key bindings and the tutorial.")
     if MHT.DEV_MODE then
         self.developerButton = UI.Button(frame, "Developer tools", 0, 0, 132,
             function() self.developer:Open("test") end, nil, 30)
         self.developerButton:ClearAllPoints()
-        self.developerButton:SetPoint("TOPRIGHT", self.tipsButton, "TOPLEFT", -8, 1)
+        self.developerButton:SetPoint("TOPRIGHT", self.settingsButton, "TOPLEFT", -8, 1)
     end
     self.grip = UI.ResizeGrip(frame, function() self:SaveSize() end)
 end
@@ -137,12 +149,17 @@ function Window:Layout()
     self.title:SetPoint("TOPLEFT", compact and 48 or 84, compact and -14 or -20)
     self.close:SetPoint("TOPRIGHT", compact and -10 or -18, compact and -8 or -17)
     self.sizeButton.icon:SetShape(compact and "expand" or "shrink")
-    local moving = self.mode == "move"
-    self.tabFrame:SetShown(not compact)
-    self.settingsPanel.frame:SetShown(not compact)
-    self.previewPanel:SetShown(not moving)
-    self.moveCard:SetShown(moving and not compact)
+    self.sizeButton:SetEnabled(not self.optionsOpen)
+    local moving, options = self.mode == "move", self.optionsOpen
+    self.tabFrame:SetShown(not compact and not options)
+    self.settingsPanel.frame:SetShown(not compact and not options)
+    self.previewPanel:SetShown(not moving and not options)
+    self.moveCard:SetShown(moving and not compact and not options)
     self.moveStrip:SetShown(moving and compact)
+    self.options.frame:SetShown(options)
+    self.footer:SetOptions(options)
+    self.settingsButton.expanded = options
+    self.settingsButton:Repaint()
     if self.developerButton then self.developerButton:SetShown(not compact) end
 
     -- The settings column keeps its width, and the preview and the footer take the rest.
@@ -156,6 +173,8 @@ function Window:Layout()
     panel:SetPoint("TOPLEFT", compact and 12 or 394, compact and -44 or -104)
     panel:SetPoint("BOTTOMRIGHT", footer.frame, "TOPRIGHT", 0, gap)
     self.settingsPanel.frame:SetPoint("BOTTOMLEFT", footer.frame, "TOPLEFT", 0, gap)
+    self.options.frame:SetPoint("TOPLEFT", 18, -60)
+    self.options.frame:SetPoint("BOTTOMRIGHT", footer.frame, "TOPRIGHT", 0, gap)
     self.previewHeading:SetShown(not compact)
     self.roomPicker:SetShown(not compact)
     self.qualityPicker:SetShown(not compact)
@@ -173,6 +192,8 @@ end
 
 function Window:SetCompact(compact)
     if self.compact == compact then return end
+    -- The settings page only fits the full window.
+    if compact then self.optionsOpen, self.optionsCompact = nil, nil end
     self:SavePosition()
     self.compact = compact
     self.uiState.compact = compact or nil
@@ -181,6 +202,7 @@ function Window:SetCompact(compact)
 end
 
 function Window:ToggleCompact()
+    if self.optionsOpen then return end
     self:SetCompact(not self.compact)
 end
 
@@ -194,6 +216,18 @@ function Window:FitToBuild()
         self:SetCompact(true)
     elseif not running and state.sizedForBuild then
         state.sizedForBuild = nil
+        self:SetCompact(false)
+    end
+end
+
+-- Capturing only needs the small window. The full one comes back when the capture ends.
+function Window:FitToCapture()
+    local capturing = self.mover:Capturing() or self.mover:WaitingToCapture()
+    if capturing and not self.compact then
+        self.sizedForCapture = true
+        self:SetCompact(true)
+    elseif not capturing and self.sizedForCapture then
+        self.sizedForCapture = nil
         self:SetCompact(false)
     end
 end
@@ -272,7 +306,7 @@ function Window:SaveBuildProgress()
 end
 
 function Window:Busy()
-    return self.placement:Busy() or self.developer:Busy() or self.mover:Busy()
+    return self.placement:Busy() or self.developer:Busy() or self.mover:Busy() or self.hoverCopy:Busy()
 end
 
 -- Settings stay fixed from Prepare until the build ends.
@@ -283,6 +317,7 @@ end
 function Window:SelectMode(mode)
     if self:Locked() then return end
     self.mode = mode
+    self.optionsOpen = nil
     self:Layout()
     self.settingsPanel:ScrollToTop()
     self:Refresh()
@@ -361,12 +396,14 @@ end
 
 -- Ends whatever runs: a dev tool, a move, or a build.
 function Window:EndPlacement(message)
+    if self.hoverCopy:Stop(message) then return end
     if self.developer:Stop(message) or self.mover:Stop(message) then return end
     self.placement:End(message)
 end
 
 -- A build pauses on an error; anything else ends.
 function Window:OnError(message)
+    if self.hoverCopy:Stop(message) then return end
     if self.developer:Stop(message) or self.mover:Stop(message) then return end
     self.placement:Abort(message)
 end
@@ -395,6 +432,7 @@ end
 function Window:StopMove()
     self.moveOnSelect = false
     self.mover:Stop()
+    self:UpdateControls()
 end
 
 function Window:SetMoveOnSelect(checked)
@@ -447,6 +485,7 @@ end
 
 -- A move cut short turns Move on select off. A message stays until another item is selected.
 function Window:OnMoveMessage(message, halted, rule)
+    self:FitToCapture()
     -- The small window has no card to show the rule on.
     if message and rule and self.compact then message = message .. " " .. rule end
     if halted then self.moveOnSelect = false end
@@ -549,7 +588,7 @@ function Window:UpdateControls()
     if self.developerButton then self.developerButton:SetEnabled(not locked) end
     self.footer:SetMode(self.mode == "move" and "move" or "build")
     if self.mode == "move" then
-        local blocked = placement:Busy() or placement:HasSession() or developer:Busy()
+        local blocked = placement:Busy() or placement:HasSession() or developer:Busy() or self.hoverCopy:Busy()
         self.footer:UpdateMove(self.mover, blocked, self.moveOnSelect, self.moveItemGUID ~= nil)
         self.settingsPanel.sections.move:ShowItem(self.moveItemName, self.mover:Capturing())
         return
@@ -572,6 +611,7 @@ function Window:Update(elapsed)
     local away = placement.cursorAway and placement:StateInfo().cursor and placement.cursor
     self.cursorMarker:Show(away or nil, placement.returnHold ~= nil)
     self.developer:Update(elapsed)
+    self.hoverCopy:Update(elapsed)
     self.placement:Update(elapsed)
     self.mover:Update(elapsed, self:WatchesSelection())
     if self.refreshPending then
@@ -579,7 +619,7 @@ function Window:Update(elapsed)
         self:Refresh()
     end
     if self.placement:Busy() or self.mover:Busy() then self:UpdateProgress() end
-    if self.mode == "move" then
+    if self.mode == "move" and not self.hoverCopy:Busy() then
         self:WatchMoveSelection()
         if self.mover:Capturing() then self.settingsPanel:Section():Refresh() end
     end
@@ -591,6 +631,7 @@ function Window:Update(elapsed)
 end
 
 function Window:OnEvent(event, ...)
+    self.hoverCopy:OnEvent(event, ...)
     self.developer:OnEvent(event, ...)
     self.placement:OnEvent(event, ...)
     self.mover:OnEvent(event, ...)
@@ -609,6 +650,51 @@ end
 function Window:StatePrefix()
     if not self.compact then return "window" end
     return self.mode == "move" and "moveCompact" or "compact"
+end
+
+-- The settings page needs the full window. Closing it goes back to the small one.
+function Window:OpenOptions()
+    if not self.frame:IsShown() then self:Toggle() end
+    if self.optionsOpen then return end
+    local compact = self.compact
+    self:SetCompact(false)
+    self.optionsOpen, self.optionsCompact = true, compact
+    self.options:Refresh()
+    self:Layout()
+end
+
+function Window:CloseOptions()
+    if not self.optionsOpen then return end
+    local compact = self.optionsCompact
+    self.optionsOpen, self.optionsCompact = nil, nil
+    self:Layout()
+    if compact then self:SetCompact(true) end
+end
+
+function Window:ToggleOptions()
+    if self.optionsOpen then self:CloseOptions() else self:OpenOptions() end
+end
+
+-- Also resets every shape's settings and ends any build.
+function Window:ResetWindow()
+    self.frame:StopMovingOrSizing()
+    self.dragging = false
+    if self.placement:Busy() or self.placement:HasSession() then self.placement:End() end
+    self.uiState.buildProgress = nil
+    local settings = self.settings
+    for id in pairs(MHT.Layout.Shapes) do MHT.Layout.Reset(settings, id) end
+    settings.shape = MHT.Layout.ShapeOrder[1]
+    self.uiState.shapeItemID = nil
+    self:Refresh()
+    for prefix in pairs(SIZES) do
+        for _, suffix in ipairs({ "X", "Y", "Width", "Height" }) do
+            self.uiState[prefix .. suffix] = nil
+        end
+    end
+    self:Layout()
+    self:ApplySavedPosition(self.frame:GetParent() or UIParent)
+    self.frame:Show()
+    self.frame:Raise()
 end
 
 function Window:SavePosition()
@@ -632,6 +718,12 @@ function Window:SaveSize()
 end
 
 -- In the housing editor, only its child frames stay visible.
+function Window:ReopenInEditor()
+    if not self.reopenInEditor then return end
+    self.reopenInEditor = nil
+    if not self.frame:IsShown() then self:Toggle() end
+end
+
 function Window:SetHousingParent(parent)
     parent = parent or UIParent
     if self.frame:GetParent() == parent then return end
