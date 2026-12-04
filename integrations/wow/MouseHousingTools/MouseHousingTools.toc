@@ -19,13 +19,14 @@ Shapes\Circle.lua
 Shapes\Dome.lua
 Shapes\Cone.lua
 Shapes\Tree.lua
-Shapes\Rhombicosidodecahedron.lua
-Shapes\ModelLibrary.lua
 Items\ItemProfiles.lua
 Items\RotationAxes.lua
 Items\BuildingBlocks.lua
 Items\WallDecor.lua
 Items\ItemCatalog.lua
+ModelLibrary\CopyString.lua
+ModelLibrary\ModelCatalog.lua
+ModelLibrary\ModelLibrary.lua
 Placement\Housing.lua
 Placement\HoverCopy.lua
 Placement\Maneuver.lua
@@ -39,6 +40,7 @@ Placement\Mover.lua
 Placement\CameraWatch.lua
 Dev\Figures\Cube.lua
 Dev\Figures\TiltedCircle.lua
+Dev\Figures\Rhombicosidodecahedron.lua
 Dev\Housing.lua
 Dev\Motion.lua
 Dev\Maneuver.lua
