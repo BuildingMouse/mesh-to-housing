@@ -7,7 +7,11 @@ MHT.ModelPicker = ModelPicker
 
 local Library, CopyString = MHT.ModelLibrary, MHT.CopyString
 -- Copy strings only work in dev mode until the web platform makes real build codes.
-local IMPORT_READY = MHT.DEV_MODE
+-- Init.lua sets the flag after this file loads, so it's read when needed.
+local function importReady()
+    return MHT.DEV_MODE == true
+end
+
 local IMPORT_LATER = "Import codes are coming soon. Choose Library to use a saved model."
 local IMPORT_BOTTOM = 182
 local CARD, CARD_GAP = 94, 10
@@ -68,7 +72,7 @@ function ModelPicker.New(window, parent, width, options)
 
     self.importFields = CreateFrame("Frame", nil, parent)
     self.importFields:SetAllPoints(parent)
-    if IMPORT_READY then
+    if importReady() then
         local code = track(UI.TextArea(self.importFields, 0, 68, width, 104))
         code:SetText(self.selection.code or "")
         local hint = UI.Muted(code.box, "mouse:…", 8, 8, width - 28)
@@ -115,7 +119,7 @@ end
 -- The chosen model at 100% size.
 function ModelPicker:Plan()
     if self.selection.source == "import" then
-        if not IMPORT_READY then return nil, IMPORT_LATER end
+        if not importReady() then return nil, IMPORT_LATER end
         local model, reason = self:Imported()
         if not model then return nil, reason end
         return CopyString.Plan(model)
@@ -131,7 +135,7 @@ function ModelPicker:PlaceBelow(frame, height)
     frame:SetPoint("TOPLEFT", 0, -top)
     frame:SetPoint("BOTTOMRIGHT")
     -- Coming soon is centered in the visible part, so the column shouldn't scroll.
-    if import and not IMPORT_READY then return 0 end
+    if import and not importReady() then return 0 end
     return top + (height or 0)
 end
 
@@ -160,7 +164,7 @@ function ModelPicker:Refresh()
     local library = self.selection.source == "library"
     self.catalog:SetShown(library)
     self.importFields:SetShown(not library)
-    if library or not IMPORT_READY then return end
+    if library or not importReady() then return end
     self.importNote:SetText(self:ImportNote())
 end
 
