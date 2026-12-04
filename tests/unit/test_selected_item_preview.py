@@ -14,7 +14,7 @@ def harness():
     for path in ('Util.lua', 'Geometry/Rotation.lua', 'Geometry/Plan.lua', 'Geometry/HiddenLines.lua',
                  'Shapes/Layout.lua', 'Shapes/Stairs.lua', 'Shapes/Arch.lua', 'Shapes/Circle.lua',
                  'Shapes/Dome.lua', 'Shapes/Cone.lua', 'Shapes/Tree.lua', 'Items/ItemProfiles.lua',
-                 'Items/RotationAxes.lua', 'Items/BuildingBlocks.lua', 'Items/WallDecor.lua', 'Items/ItemCatalog.lua',
+                 'Items/RotationAxes.lua', 'Items/BuildingBlocks.lua', 'Items/ResizeModes.lua', 'Items/ItemCatalog.lua',
                  'UI/Tabs/ShapePanel.lua', 'UI/Window.lua', 'UI/Preview.lua'):
         lua.execute((ADDON / path).read_text(), 'MHT', state)
     h = lua.execute('''

@@ -48,18 +48,29 @@ function ItemProfiles.AsideStep(decorID)
     return { x = step.x or 0, y = step.y or 0, z = step.z or 0 }
 end
 
-function ItemProfiles.OnWall(decorID)
-    return MHT.WallDecor[decorID] == true
+-- Where each mode resizes from, as shares of the item's size. The back of an
+-- item is its +y side, and its left is -x as seen from the front.
+local RESIZE_MODES = {
+    floor = { 0, 0, -0.5 },
+    wall = { 0, 0.5, 0 },
+    ceiling = { 0, 0, 0.5 },
+    side = { -0.5, 0, 0 },
+    ["top-left"] = { -0.5, 0, 0.5 },
+    middle = { 0, 0, 0 },
+}
+
+function ItemProfiles.ResizeMode(decorID)
+    return MHT.ResizeModes[decorID] or "floor"
 end
 
--- The back of an item is its +y side.
 function ItemProfiles.ResizePivot(decorID)
     local logged = point(ItemProfiles.Logged(decorID).resizePivot)
     if logged then return logged end
     local d = ItemProfiles.Dimensions(decorID)
     if not d then return point(ORIGIN) end
-    if ItemProfiles.OnWall(decorID) then return { x = 0, y = d[2] / 2, z = 0 } end
-    return { x = 0, y = 0, z = -d[3] / 2 }
+    local mode = ItemProfiles.ResizeMode(decorID)
+    local share = RESIZE_MODES[mode] or mode
+    return { x = share[1] * d[1], y = share[2] * d[2], z = share[3] * d[3] }
 end
 
 -- Everything Maneuver needs to place the item.

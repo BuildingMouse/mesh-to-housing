@@ -22,7 +22,7 @@ Shapes\Tree.lua
 Items\ItemProfiles.lua
 Items\RotationAxes.lua
 Items\BuildingBlocks.lua
-Items\WallDecor.lua
+Items\ResizeModes.lua
 Items\ItemCatalog.lua
 ModelLibrary\CopyString.lua
 ModelLibrary\ModelCatalog.lua

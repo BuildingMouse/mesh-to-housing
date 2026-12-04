@@ -26,7 +26,7 @@ def load_catalog():
     runtime = LuaRuntime(unpack_returned_tuples=True)
     state = runtime.table()
     for name in ('Util.lua', 'Items/ItemProfiles.lua', 'Items/RotationAxes.lua',
-                 'Items/BuildingBlocks.lua', 'Items/WallDecor.lua', 'Items/ItemCatalog.lua'):
+                 'Items/BuildingBlocks.lua', 'Items/ResizeModes.lua', 'Items/ItemCatalog.lua'):
         runtime.execute((ADDON / name).read_text(), 'MouseHousingTools', state)
     return runtime, state
 
@@ -61,19 +61,27 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
     assert runtime.eval('function(m) return m.ItemCatalog[23553] == m.BuildingBlocks[23553] end')(state)
 
 
-def test_unlogged_items_resize_from_their_floor_or_wall_side():
+def test_unlogged_items_resize_from_the_side_they_hang_or_stand_on():
     _, state = load_catalog()
     profiles = state['ItemProfiles']
     pivot = lambda decor_id: dict(profiles.ResizePivot(decor_id).items())
-    chair = list(state['ItemCatalog'][494]['dimensions'].values())
-    painting = list(state['ItemCatalog'][388]['dimensions'].values())
-    assert not profiles.OnWall(494) and profiles.OnWall(388) and profiles.OnWall(5131)
-    assert pivot(494) == {'x': 0, 'y': 0, 'z': -chair[2] / 2}
-    assert pivot(388) == {'x': 0, 'y': painting[1] / 2, 'z': 0}
+    size = lambda decor_id: list(state['ItemCatalog'][decor_id]['dimensions'].values())
+    modes = {494: 'floor', 388: 'wall', 5131: 'wall', 726: 'ceiling', 1455: 'ceiling', 26939: 'ceiling', 26937: 'side', 7700: 'middle', 1462: 'top-left', 1488: 'wall', 389: 'floor', 1748: 'floor', 10778: 'floor'}
+    assert {decor_id: profiles.ResizeMode(decor_id) for decor_id in modes} == modes
+    assert pivot(494) == {'x': 0, 'y': 0, 'z': -size(494)[2] / 2}
+    assert pivot(388) == {'x': 0, 'y': size(388)[1] / 2, 'z': 0}
+    assert pivot(726) == {'x': 0, 'y': 0, 'z': size(726)[2] / 2}
+    assert pivot(26937) == {'x': -size(26937)[0] / 2, 'y': 0, 'z': 0}
+    assert pivot(1462) == {'x': -size(1462)[0] / 2, 'y': 0, 'z': size(1462)[2] / 2}
+    assert pivot(7700) == {'x': 0, 'y': 0, 'z': 0}
+    assert pivot(11892) == {'x': 0, 'y': 0, 'z': pytest.approx(-.55 * size(11892)[2])}
+    assert pivot(8917) == {'x': 0, 'y': 0, 'z': pytest.approx(.33 * size(8917)[2])}
     assert pivot(23553) == {'x': -1, 'y': -1, 'z': -.2}
     assert dict(profiles.Calibration(388)['resizePivot'].items()) == pivot(388)
     assert pivot(999999) == {'x': 0, 'y': 0, 'z': 0}
-    assert all(state['ItemGeometry']['items'][decor_id] for decor_id in state['WallDecor'].keys())
+    assert all(state['ItemGeometry']['items'][decor_id] for decor_id in state['ResizeModes'].keys())
+    named = {mode for mode in state['ResizeModes'].values() if lua_type(mode) != 'table'}
+    assert named == {'wall', 'ceiling', 'side', 'middle', 'top-left'}
 
 
 def test_building_blocks_are_grouped_before_furniture():
