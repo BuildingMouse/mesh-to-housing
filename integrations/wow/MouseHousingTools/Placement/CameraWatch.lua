@@ -107,6 +107,15 @@ end
 function CameraWatch:WatchKeys(rules)
     local watched, itemKeys = {}, {}
     for _, key in ipairs(self.api:ItemKeys()) do itemKeys[key] = true end
+    -- A capture takes the move keys with Shift too, so those don't reach the editor either.
+    if not rules.itemKeys then
+        for _, keys in pairs(self.api:MovementBindings()) do
+            for _, key in ipairs(keys) do
+                local shifted = MHT.Util.WithShift(key)
+                if shifted then itemKeys[shifted] = true end
+            end
+        end
+    end
     local function watch(key, kind)
         if watched[key] or itemKeys[key] and not rules.itemKeys then return end
         watched[key] = kind

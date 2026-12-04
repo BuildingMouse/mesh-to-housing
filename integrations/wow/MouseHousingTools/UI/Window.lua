@@ -37,8 +37,8 @@ function Window.New(settings, uiState, hadSettings)
     end, function(decorID) return self:PlanForItem(decorID) end)
     self.camera = MHT.CameraWatch.New(MHT.Housing, function(kind) self:OnCameraUsed(kind) end)
     self.cursorMarker = MHT.CursorMarker.New()
-    self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted, rule)
-        self:OnMoveMessage(message, halted, rule)
+    self.mover = MHT.Mover.New(MHT.Housing, move, function(message, halted)
+        self:OnMoveMessage(message, halted)
     end)
     self.hoverCopy = MHT.HoverCopy.New(MHT.Housing, function(message)
         self:SetStatus(message)
@@ -218,10 +218,10 @@ function Window:FitToBuild()
     end
 end
 
--- Capturing only needs the small window. The full one comes back when the capture ends.
+-- A capture whose key binding opened the window shows it small. The full one comes back when it ends.
 function Window:FitToCapture()
     local capturing = self.mover:Capturing() or self.mover:WaitingToCapture()
-    if capturing and not self.compact then
+    if capturing and self.captureOpenedByKey and not self.compact then
         self.sizedForCapture = true
         self:SetCompact(true)
     elseif not capturing and self.sizedForCapture then
@@ -419,12 +419,13 @@ function Window:MoveItem()
     if not moved then self:SetStatus(reason) end
 end
 
-function Window:ToggleCapture()
+function Window:ToggleCapture(openedByKey)
     if self.mover:Capturing() or self.mover:WaitingToCapture() then
         self.mover:StopCapture()
         return
     end
     if self:Locked() then return end
+    self.captureOpenedByKey = openedByKey
     local started, reason = self.mover:StartCapture()
     if not started then self:SetStatus(reason) end
 end
@@ -484,10 +485,8 @@ function Window:WatchesSelection()
 end
 
 -- A move cut short turns Move on select off. A message stays until another item is selected.
-function Window:OnMoveMessage(message, halted, rule)
+function Window:OnMoveMessage(message, halted)
     self:FitToCapture()
-    -- The small window has no card to show the rule on.
-    if message and rule and self.compact then message = message .. " " .. rule end
     if halted then self.moveOnSelect = false end
     local item = self.mover:SelectedItem()
     self.moveNoteGUID = item and item.decorGUID or false
@@ -590,7 +589,7 @@ function Window:UpdateControls()
     if self.mode == "move" then
         local blocked = placement:Busy() or placement:HasSession() or developer:Busy() or self.hoverCopy:Busy()
         self.footer:UpdateMove(self.mover, blocked, self.moveOnSelect, self.moveItemGUID ~= nil)
-        self.settingsPanel.sections.move:ShowItem(self.moveItemName, self.mover:Capturing())
+        self.settingsPanel.sections.move:ShowItem(self.moveItemName)
         return
     end
     local canStart = placement:CanPause()

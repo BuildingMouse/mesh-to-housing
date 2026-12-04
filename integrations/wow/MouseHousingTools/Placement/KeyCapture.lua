@@ -74,9 +74,18 @@ function KeyCapture:Start(onlyAxis)
     self.held, self.moving = {}, {}
     self.stopReason = nil
     self.bindingsInstalled = true
+    local taken = {}
+    for _, keys in pairs(bindings) do
+        for _, key in ipairs(keys) do taken[key] = true end
+    end
     for direction, keys in pairs(bindings) do
         for _, key in ipairs(keys) do
             SetOverrideBindingClick(self.bindingOwner, true, key, self:ButtonName(direction), key)
+            -- With Shift held first, WoW only falls back to the plain key when the Shift one is unbound.
+            local shifted = MHT.Util.WithShift(key)
+            if shifted and not taken[shifted] then
+                SetOverrideBindingClick(self.bindingOwner, true, shifted, self:ButtonName(direction), key)
+            end
         end
     end
     self.recorder:Start()

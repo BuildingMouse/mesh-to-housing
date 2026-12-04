@@ -96,19 +96,12 @@ function MovePanel:CreateCard(parent)
     self.itemName = UI.Text(card, "", 18, 42, 400, "GameFontNormalLarge")
     self.itemName:SetPoint("RIGHT", card, "RIGHT", -18, 0)
     self.itemName:SetWordWrap(false)
-    self.rule = UI.Text(card, MHT.Mover.CAPTURE_RULE, 0, 0)
-    self.rule:ClearAllPoints()
-    self.rule:SetPoint("BOTTOMLEFT", 18, 18)
-    self.rule:SetPoint("RIGHT", card, "RIGHT", -18, 0)
-    self.rule:SetTextColor(unpack(MHT.Theme.Colors.gold))
-    self.rule:Hide()
     return card
 end
 
-function MovePanel:ShowItem(name, capturing)
+function MovePanel:ShowItem(name)
     self.itemName:SetText(name or "Nothing selected")
     self.itemName:SetTextColor(unpack(name and MHT.Theme.Colors.heading or MHT.Theme.Colors.muted))
-    self.rule:SetShown(capturing)
 end
 
 function MovePanel:Plan()
