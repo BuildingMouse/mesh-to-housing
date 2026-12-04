@@ -17,6 +17,7 @@ Shapes\Stairs.lua
 Shapes\Arch.lua
 Shapes\Circle.lua
 Shapes\Dome.lua
+Shapes\Grid.lua
 Shapes\Cone.lua
 Shapes\Tree.lua
 Items\ItemProfiles.lua

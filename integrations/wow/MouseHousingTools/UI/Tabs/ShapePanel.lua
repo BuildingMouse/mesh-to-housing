@@ -7,7 +7,7 @@ MHT.ShapePanel = ShapePanel
 -- above sliders. Rows that don't apply are hidden and the rest close up.
 
 local FIRST_ROW, CHOICE_HEIGHT, SLIDER_HEIGHT = 282, 38, 34
-local COUNT_LABELS = { arch = "Item count (even)" }
+local COUNT_LABELS = { arch = "Item count (even)", grid = "Columns x rows" }
 
 local function tidy(number)
     return tonumber(string.format("%.6g", number))
@@ -64,6 +64,20 @@ function ShapePanel.New(window, container, parent)
         current().count = value
         changed()
     end, { 2, 300, integer = true }), "count")
+    -- The grid asks for columns and rows instead of a count, keeping their product in range.
+    local function gridSide(key, other)
+        return function(value)
+            local grid, most = settings.grid, MHT.Grid.MOST
+            grid[key] = math.max(math.min(value, math.floor(most / grid[other])), grid[other] > 1 and 1 or 2)
+            changed()
+        end
+    end
+    self.gridSize = CreateFrame("Frame", nil, frame)
+    self.gridSize:SetSize(132, 28)
+    self.gridSize:SetPoint("TOPLEFT", width - 132, -166)
+    track(UI.NumberBox(self.gridSize, 0, 0, 56, 0, gridSide("columns", "rows"), { 1, 300, integer = true }), "columns")
+    UI.Text(self.gridSize, "x", 56, 8, 20):SetJustifyH("CENTER")
+    track(UI.NumberBox(self.gridSize, 76, 0, 56, 0, gridSide("rows", "columns"), { 1, 300, integer = true }), "rows")
     range(frame, "scale", "Item size (%)", 200, 20, 200, 1, function(value) current().scale = value / 100; changed() end)
     UI.Rule(frame, 244, width)
 
@@ -144,6 +158,17 @@ function ShapePanel.New(window, container, parent)
     size(fields, "radius", "Radius", longest / 2)
     local fullness = slider(fields, "fullness", "Fullness (%)", 5, 100, 1)
     UI.Tooltip(fullness.slider, "Fullness", "How far down the sphere the items go. 50 is half a sphere, 100 a whole one.")
+
+    fields = section("grid", "Grid")
+    local gridOrientations = choice(fields, "orientation", "Orientation",
+        { { "horizontal", "Horizontal" }, { "vertical", "Vertical" } })
+    UI.Tooltip(gridOrientations[2], "Vertical grid", "Stands the grid and its items upright, like a wall.")
+    local columnSpacing = size(fields, "columnSpacing", "Column spacing", longest / 2)
+    UI.Tooltip(columnSpacing.slider, "Column spacing", "How far apart the items in a row are, from center to center.")
+    local rowSpacing = size(fields, "rowSpacing", "Row spacing", longest / 2)
+    UI.Tooltip(rowSpacing.slider, "Row spacing", "How far apart the rows are, from center to center.")
+    local rowShift = slider(fields, "rowShift", "Row shift (%)", 0, 100, 1)
+    UI.Tooltip(rowShift.slider, "Row shift", "Moves every second row sideways. 50 makes a brick pattern.")
 
     fields = section("cone", "Cone")
     size(fields, "radius", "Radius", longest / 2)
@@ -294,6 +319,8 @@ function ShapePanel:Refresh()
     self.itemName:SetText((selected and "" or "Default: ") .. name)
     self.shapePicker:SetValue(settings.shape)
     self.countLabel:SetText(COUNT_LABELS[settings.shape] or "Item count")
+    inputs.count:SetShown(settings.shape ~= "grid")
+    self.gridSize:SetShown(settings.shape == "grid")
     for id, fields in pairs(self.sections) do
         fields.frame:SetShown(id == settings.shape)
         for _, row in ipairs(fields.rows) do
@@ -302,7 +329,8 @@ function ShapePanel:Refresh()
             for _, button in ipairs(row.buttons or {}) do button:SetSelected(button.value == value) end
         end
     end
-    local numbers = { count = values.count, scale = values.scale * 100,
+    local numbers = { count = values.count, scale = values.scale * 100, columns = settings.grid.columns,
+        rows = settings.grid.rows,
         itemPitch = values.itemPitch, itemYaw = values.itemYaw, itemRoll = values.itemRoll }
     for key, number in pairs(numbers) do inputs[key]:SetNumber(tidy(number)) end
     self:Layout()
