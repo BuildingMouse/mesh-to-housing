@@ -19,6 +19,7 @@ Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow =
 
 -- How many times faster each kind of edit goes while the player holds Shift, measured in game.
 Motion.ShiftSpeeds = { move = 5, resize = 2.5, turn = 2 }
+local RING_INDEX = { x = 1, y = 2, z = 3 }
 local KIND = { Right = "move", Left = "move", Forward = "move", Back = "move", Up = "move", Down = "move",
     ScaleUp = "resize", ScaleDown = "resize", RotateLeft = "turn", RotateRight = "turn" }
 
@@ -48,13 +49,13 @@ function Motion.Phases(edit, profile)
         if math.abs(angle) / profile.rotate >= SHORTEST then turns[axis] = angle end
     end
     if next(turns) then
-        result[#result + 1] = { mode = "Rotate", label = "Preparing rotation", controls = {} }
+        result[#result + 1] = { mode = "Rotate", label = "Rotating", controls = {} }
         local first, previous = profile.firstRotationAxis or 1, nil
-        for i, axis in ipairs({ "x", "y", "z" }) do
-            local angle = turns[axis] or 0
+        for _, axis in ipairs(edit.order or { "x", "y", "z" }) do
+            local i, angle = RING_INDEX[axis], turns[axis] or 0
             if angle ~= 0 then
                 result[#result + 1] = {
-                    label = "Rotating " .. axis:upper(),
+                    label = "Rotating",
                     cycles = previous and (i - previous) % 3 or (i - first) % 3 + 1,
                     controls = { { name = angle > 0 and "RotateRight" or "RotateLeft",
                                    duration = math.abs(angle) / profile.rotate } },
