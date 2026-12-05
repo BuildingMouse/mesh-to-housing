@@ -44,6 +44,6 @@ function Library.Sketch(model, modelScale, itemScale)
         item.x, item.y, item.z = x + (item.x - x) * modelScale, y + (item.y - y) * modelScale, z + (item.z - z) * modelScale
         item.rotation, item.scale = Rotation.Identity(), itemScale
     end
-    plan.requires = nil
+    plan.requires, plan.preview = nil, nil
     return plan
 end

@@ -271,15 +271,17 @@ function Window:CreatePreview()
     self.uiState.previewQuality = quality
     local qualityPicker = UI.Dropdown(panel, 0, 0, 190, qualities, quality, function(id)
         self.uiState.previewQuality = id
-        self.preview:SetQuality(id)
+        self.preview:ChooseQuality(id)
     end)
+    local shown = { hidden = "full", outlines = "simplified", points = "points" }
+    self.preview.onDetail = function(detail) qualityPicker:SetValue(shown[detail]) end
     self.qualityPicker = qualityPicker
     qualityPicker:ClearAllPoints()
     qualityPicker:SetPoint("LEFT", picker, "RIGHT", 8, 0)
     qualityPicker.menu:ClearAllPoints()
     qualityPicker.menu:SetPoint("BOTTOMLEFT", qualityPicker, "TOPLEFT", 0, 2)
     UI.Tooltip(qualityPicker, "Preview",
-        "Simplified lets items show through each other. Points shows each item as a dot. Off draws nothing. They help when a big shape makes the game slow.")
+        "Simplified lets items show through each other. Points shows each item as a dot. Off draws nothing. Big shapes switch to a lighter preview by themselves. Pick Full to draw them in full anyway.")
     self.preview:SetQuality(quality)
 
     local reset = UI.ResetButton(panel, 0, 0, function() self.preview:ResetView() end)

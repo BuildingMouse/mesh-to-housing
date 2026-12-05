@@ -4,7 +4,7 @@ MHT.CopyString = CopyString
 local Plan, Rotation = MHT.Plan, MHT.Rotation
 local finite = MHT.Util.Finite
 
-CopyString.GAME, CopyString.VERSION = "wow", 1
+CopyString.GAME, CopyString.VERSION = "wow", 2
 
 local DAMAGED = "The copy string is incomplete or damaged."
 local COLORS = { any = true, same = true, none = true }
@@ -63,11 +63,40 @@ local function readInstance(entry)
     return instance
 end
 
+local function readPreview(text)
+    if not text or not text:find("%S") then return {} end
+    local step, pointText, lineText = text:match("^%s*([^:]*):(.-)/(.*)$")
+    step = number(step)
+    if not step or step <= 0 then return nil end
+    local points, x, y, z = {}, 0, 0, 0
+    for token in pointText:gmatch("%S+") do
+        local dx, dy, dz = token:match("^(%-?%d+),(%-?%d+),(%-?%d+)$")
+        if not dx then return nil end
+        x, y, z = x + tonumber(dx), y + tonumber(dy), z + tonumber(dz)
+        points[#points + 1] = { x * step, y * step, z * step }
+    end
+    local lines = {}
+    for run in lineText:gmatch("%S+") do
+        local previous
+        for index in (run .. "-"):gmatch("([^-]*)-") do
+            index = tonumber(index)
+            if not index or not points[index] then return nil end
+            if previous then lines[#lines + 1] = { points[previous], points[index] } end
+            previous = index
+        end
+    end
+    return { lines = lines, step = step }
+end
+
 -- The item ID and its instances.
 function CopyString.Parse(body)
-    local item, list = body:match("^%s*id=(%d+):(.*)$")
+    local build, previewText = body:match("^(.-)preview=(.*)$")
+    local preview = readPreview(previewText)
+    if not preview then return nil, DAMAGED end
+    local item, list = (build or body):match("^%s*id=(%d+):(.*)$")
     if not item then return nil, DAMAGED end
     local model = { item = tonumber(item), instances = {} }
+    if preview.lines and #preview.lines > 0 then model.preview = preview end
     for entry in (list .. ";"):gmatch("([^;]*);") do
         if entry:find("%S") then
             local instance = readInstance(entry)
@@ -103,5 +132,6 @@ function CopyString.Plan(model)
     local plan = Plan.New(items, dimensions)
     plan.requires = decorID
     plan.source = Plan.Placement(0, 0, 0, Rotation.Identity(), 1)
+    if decorID == model.item then plan.preview = model.preview end
     return plan
 end

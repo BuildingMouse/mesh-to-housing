@@ -90,23 +90,24 @@ local function occluder(shape, front)
     return result
 end
 
-local function occluded(item, a, b)
-    local first, last = 0, 1
+-- With a margin, a line lying on an item isn't hidden by that same item.
+local function occluded(item, a, b, margin)
+    local first, last, depth = 0, 1, margin or EPSILON
     for _, face in ipairs(item.front) do
         local za = face.zx * a[1] + face.zy * a[2] + face.zc - a[3]
         local zb = face.zx * b[1] + face.zy * b[2] + face.zc - b[3]
-        if math.abs(za) <= EPSILON and math.abs(zb) <= EPSILON then
+        if not margin and math.abs(za) <= EPSILON and math.abs(zb) <= EPSILON then
             local lo, hi = inside(face, a, b, EPSILON * 4)
             return lo, hi, true
         end
         local change = zb - za
         if math.abs(change) < 1e-10 then
-            if za <= EPSILON then return end
-        elseif change > 0 then first = math.max(first, (EPSILON - za) / change)
-        else last = math.min(last, (EPSILON - za) / change) end
+            if za <= depth then return end
+        elseif change > 0 then first = math.max(first, (depth - za) / change)
+        else last = math.min(last, (depth - za) / change) end
         if first >= last then return end
     end
-    local lo, hi = inside(item, a, b, -EPSILON)
+    local lo, hi = inside(item, a, b, margin and 1 or -EPSILON)
     if lo then
         first, last = math.max(first, lo), math.min(last, hi)
         if first < last then return first, last end
@@ -160,7 +161,9 @@ local function intersection(left, right)
     return a, b
 end
 
-function HiddenLines.Visible(shapes, width, height, lines)
+function HiddenLines.Visible(shapes, width, height, lines, options)
+    options = options or {}
+    local margin, pause = options.margin, options.pause or function() end
     local grid, items, columns = {}, {}, math.max(1, math.ceil(width / CELL))
     local rows = math.max(1, math.ceil(height / CELL))
     local function cells(x1, y1, x2, y2)
@@ -243,7 +246,7 @@ function HiddenLines.Visible(shapes, width, height, lines)
         local minimum = MIN_SEGMENT / math.max(MIN_SEGMENT, math.abs(b[1] - a[1]) + math.abs(b[2] - a[2]))
         for _, item in ipairs(candidates(a, b, owner)) do
             if item.owner ~= other then
-                local lo, hi, surface = occluded(item, a, b)
+                local lo, hi, surface = occluded(item, a, b, margin)
                 if lo then
                     for i = #remaining, 1, -1 do
                         local interval = remaining[i]
@@ -268,9 +271,16 @@ function HiddenLines.Visible(shapes, width, height, lines)
                 visible(shape.vertices[edge[1]], shape.vertices[edge[2]], shape)
             end
         end
+        pause()
     end
-    for _, line in ipairs(lines or {}) do visible(line.a, line.b, line.owner) end
+    for index, line in ipairs(lines or {}) do
+        visible(line.a, line.b, line.owner)
+        if index % 32 == 0 then pause() end
+    end
+    -- Preview lines already show where items cut into each other, so this part isn't needed.
+    if margin then return result end
     for _, item in ipairs(items) do
+        pause()
         local low, high = { item.minX, item.minY, item.minZ }, { item.maxX, item.maxY, item.maxZ }
         for _, other in ipairs(candidates(low, high, item.owner)) do
             if other.order > item.order and other.minZ <= item.maxZ + EPSILON then
