@@ -575,13 +575,14 @@ function Window:UpdateProgress(reset)
     local plan = running and placement.plan or self.plan
     local total = plan and #plan.items or 0
     footer:SetCount(self:CountText(total, running))
+    local shift = IsShiftKeyDown() and true or false
     if running then
-        footer:SetTime(placement:RemainingSeconds())
+        footer:SetTime(placement:RemainingSeconds(shift))
         footer:SetProgress(not placement:Ready() and placement:Progress() or nil)
         self.preview:SetItemLooks(self:ItemLooks())
     else
         self.preview:SetItemLooks({})
-        footer:SetTime(plan and MHT.Placement.Estimate(plan, self.useExistingPile, self:PreparedCount()))
+        footer:SetTime(plan and MHT.Placement.Estimate(plan, self.useExistingPile, self:PreparedCount(), shift))
         footer:SetProgress(nil)
     end
 end
@@ -652,7 +653,9 @@ function Window:Update(elapsed)
         self.refreshPending = nil
         self:Refresh()
     end
-    if self.placement:Busy() or self.mover:Busy() then self:UpdateProgress() end
+    local shift = IsShiftKeyDown() and true or false
+    if self.placement:Busy() or self.mover:Busy() or shift ~= self.shiftDown then self:UpdateProgress() end
+    self.shiftDown = shift
     if self.mode == "move" and not self.hoverCopy:Busy() then
         self:WatchMoveSelection()
         if self.mover:Capturing() then self.settingsPanel:Section():Refresh() end

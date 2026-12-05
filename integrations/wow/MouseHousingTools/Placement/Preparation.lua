@@ -410,12 +410,12 @@ function Placement:PileCount()
     return (self.carried and self.carried.count or 0) + self:MovedAside()
 end
 
-function Placement:PrepareRemaining()
+function Placement:PrepareRemaining(shift)
     local perCopy = COPY_DELAY
     if self.pile == "aside" then
-        local shift = self.asideTotal or MHT.ItemProfiles.AsideStep(self.source.decorID)
-        perCopy = ASIDE_CLICK_WAIT + ASIDE_SAVE_WAIT + MHT.Motion.Seconds(MHT.Motion.Phases(shift, MHT.Motion.StandardProfile))
-            + frames(ASIDE_SWITCH_FRAMES + ASIDE_SETTLE_FRAMES)
+        local step = self.asideTotal or MHT.ItemProfiles.AsideStep(self.source.decorID)
+        local move = MHT.Motion.Seconds(MHT.Motion.Phases(step, MHT.Motion.StandardProfile), shift)
+        perCopy = ASIDE_CLICK_WAIT + ASIDE_SAVE_WAIT + move + frames(ASIDE_SWITCH_FRAMES + ASIDE_SETTLE_FRAMES)
     end
     local hold = self.state == "arming" and math.max(0, SOURCE_HOLD - self.still) or 0
     return hold + (#self.plan.items - self:PileCount()) * perCopy

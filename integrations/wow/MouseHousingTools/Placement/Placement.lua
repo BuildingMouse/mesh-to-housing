@@ -129,18 +129,18 @@ function Placement:Start(plan, stage)
     return true
 end
 
-function Placement.Estimate(plan, fromPile, prepared)
+function Placement.Estimate(plan, fromPile, prepared, shift)
     local seconds = 0
-    for _, item in ipairs(Placement.ItemSeconds(plan, plan.requires or MHT.ItemProfiles.DEFAULT_DECOR_ID)) do
+    for _, item in ipairs(Placement.ItemSeconds(plan, plan.requires or MHT.ItemProfiles.DEFAULT_DECOR_ID, shift)) do
         seconds = seconds + item
     end
     if not fromPile then seconds = seconds + Placement.PrepareSeconds(#plan.items - (prepared or 0)) end
     return seconds
 end
 
-function Placement:RemainingSeconds()
-    if self.stage == "preparing" then return self:PrepareRemaining() + self:BuildRemaining() end
-    return self:BuildRemaining()
+function Placement:RemainingSeconds(shift)
+    if self.stage == "preparing" then return self:PrepareRemaining(shift) + self:BuildRemaining(shift) end
+    return self:BuildRemaining(shift)
 end
 
 function Placement:Progress()

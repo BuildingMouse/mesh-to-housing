@@ -367,31 +367,31 @@ end
 
 -- Time
 
-function Placement.ItemSeconds(plan, decorID)
+function Placement.ItemSeconds(plan, decorID, shift)
     local item, seconds = MHT.ItemProfiles.Calibration(decorID), {}
-    for i, target in ipairs(plan.items) do seconds[i] = MHT.Motion.Seconds(MHT.Motion.MovePhases(target, item)) end
+    for i, target in ipairs(plan.items) do seconds[i] = MHT.Motion.Seconds(MHT.Motion.MovePhases(target, item), shift) end
     return seconds
 end
 
-function Placement:ItemTimes()
+function Placement:ItemTimes(shift)
     local decorID = self.source and self.source.decorID or self.plan.requires or MHT.ItemProfiles.DEFAULT_DECOR_ID
-    if self.itemTimesFor ~= decorID then
-        self.itemTimes, self.itemTimesFor = Placement.ItemSeconds(self.plan, decorID), decorID
-    end
-    return self.itemTimes
+    if self.itemTimesFor ~= decorID then self.itemTimes, self.itemTimesFor = {}, decorID end
+    local key = shift and "shift" or "plain"
+    self.itemTimes[key] = self.itemTimes[key] or Placement.ItemSeconds(self.plan, decorID, shift)
+    return self.itemTimes[key]
 end
 
-function Placement:ItemRemaining(index)
+function Placement:ItemRemaining(index, shift)
     local item = self.items[index]
     if DONE[item.state] or item.onSaved == "saved" then return 0 end
-    if item.state == "moving" then return self.motion:RemainingSeconds() end
-    if item.checkpoint then return MHT.Motion.Seconds(item.checkpoint) end
-    return self:ItemTimes()[index]
+    if item.state == "moving" then return self.motion:RemainingSeconds(shift) end
+    if item.checkpoint then return MHT.Motion.Seconds(item.checkpoint, shift) end
+    return self:ItemTimes(shift)[index]
 end
 
-function Placement:BuildRemaining()
+function Placement:BuildRemaining(shift)
     local remaining = 0
-    for i = 1, #self.items do remaining = remaining + self:ItemRemaining(i) end
+    for i = 1, #self.items do remaining = remaining + self:ItemRemaining(i, shift) end
     return remaining
 end
 
