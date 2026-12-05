@@ -14,6 +14,8 @@ local SIZES = {
     moveCompact = { width = 490, height = 282, minWidth = 340, minHeight = 200 },
 }
 
+local NO_DEVELOPER = setmetatable({}, { __index = function() return function() return false end end })
+
 local function centerOffset(frame)
     local x, y = frame:GetCenter()
     local px, py = (frame:GetParent() or UIParent):GetCenter()
@@ -45,7 +47,7 @@ function Window.New(settings, uiState, hadSettings)
         self:UpdateControls()
     end)
     self:CreateFrame()
-    self.developer = MHT.DeveloperWindow.New(self)
+    self.developer = MHT.DeveloperWindow and MHT.DeveloperWindow.New(self) or NO_DEVELOPER
     self.settingsPanel = MHT.SettingsPanel.New(self, self.frame)
     self:CreatePreview()
     self.footer = MHT.Footer.New(self, self.frame)
@@ -123,7 +125,7 @@ function Window:CreateFrame()
     self.settingsButton:ClearAllPoints()
     self.settingsButton:SetPoint("TOPRIGHT", self.sizeButton, "TOPLEFT", -6, 0)
     UI.Tooltip(self.settingsButton, "Settings", "Addon settings, key bindings and the tutorial.")
-    if MHT.DEV_MODE then
+    if MHT.DEV_MODE and MHT.DeveloperWindow then
         self.developerButton = UI.Button(frame, "Developer tools", 0, 0, 132,
             function() self.developer:Open("test") end, nil, 30)
         self.developerButton:ClearAllPoints()

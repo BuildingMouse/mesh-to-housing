@@ -39,6 +39,7 @@ Placement\MovementCapture.lua
 Placement\KeyCapture.lua
 Placement\Mover.lua
 Placement\CameraWatch.lua
+#@do-not-package@
 Dev\Figures\Cube.lua
 Dev\Figures\TiltedCircle.lua
 Dev\Figures\Rhombicosidodecahedron.lua
@@ -54,6 +55,7 @@ Dev\Calibration.lua
 Dev\ResizeCalibration.lua
 Dev\InputLog.lua
 Dev\ShiftSpeedTest.lua
+#@end-do-not-package@
 UI\Theme.lua
 UI\UI.lua
 UI\Rooms.lua
@@ -73,6 +75,7 @@ UI\Tutorial.lua
 UI\Window.lua
 UI\Editor\EditorChrome.lua
 UI\Editor\EditorControls.lua
+#@do-not-package@
 UI\Dev\UI.lua
 UI\Dev\CapturePanel.lua
 UI\Dev\RotationCalibrationPanel.lua
@@ -84,4 +87,5 @@ UI\Dev\ResizeTestPanel.lua
 UI\Dev\TransformTestPanel.lua
 UI\Dev\ShiftSpeedPanel.lua
 UI\Dev\DeveloperWindow.lua
+#@end-do-not-package@
 Init.lua

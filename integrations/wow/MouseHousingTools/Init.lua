@@ -1,6 +1,5 @@
 local addonName, MHT = ...
 
--- Shows the Developer tools button. Release builds drop the block below, so players never see it.
 MHT.DEV_MODE = false
 --@debug@
 MHT.DEV_MODE = true
