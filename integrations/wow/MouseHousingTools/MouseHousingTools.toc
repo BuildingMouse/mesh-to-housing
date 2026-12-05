@@ -5,6 +5,7 @@
 ## Notes: Shape previews and click-assisted housing placement.
 ## Version: @project-version@
 ## SavedVariables: MouseHousingToolsDB
+## X-Curse-Project-ID: 1854123
 
 Util.lua
 Preferences.lua

@@ -43,7 +43,9 @@ jobs:
       - name: Publish the GitHub release
         run: |
           awk -v v="$VERSION" '/^## /{p = ($2 == v); next} p' "$BUILD/CHANGELOG.md" > notes.md
-          gh release create "$GITHUB_REF_NAME" "$BUILD"/.release/*.zip --verify-tag \
+          prerelease=""
+          case "$VERSION" in *alpha*|*beta*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" "$BUILD"/.release/*.zip --verify-tag $prerelease \
             --title "Mouse Housing Tools $VERSION" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
