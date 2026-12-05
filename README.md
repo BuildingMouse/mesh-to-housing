@@ -1,10 +1,14 @@
 # Mesh to Housing
 
-**Mesh to Housing** is a framework for converting complex 3D models into sparse spatial guides that can be reconstructed inside game housing systems with strict object-count and API constraints.
+Mesh to Housing takes a 3D model and works out how to rebuild it inside a game's housing system, where you only get a limited number of objects and the editor won't let you place them exactly where you want.
 
-The core problem is independent of any particular game: given a detailed 3D model and a limited point budget, determine which points best preserve its **geometry and visually important features**.
+There are two main parts to it, and neither depends on a particular game.
 
-The resulting sparse representation can then be translated into different games through separate integration layers.
+The first is **sparsification**. You have a detailed model and a small budget of points, and you want the points that keep the shape and its important details recognizable.
+
+The second is **fitting**. Instead of points, you have huge libraries of real in-game items, of any shape and size. The question is which ones to use and how to place, turn and scale each one so that together they look like the model.
+
+Then each game needs its own groundwork. You have to know what every item actually looks like in that game: its size, where its pivot is, how it can be rotated and scaled. And you need a way to get each item into the position the plan asks for, using only what the game's editor and addon API allow. That second part turns out to be a project of its own in every game.
 
 ---
 
@@ -14,44 +18,33 @@ The resulting sparse representation can then be translated into different games 
 3D model
    │
    ▼
-Mesh / point-cloud processing
+Mesh preparation
    │
-   ├── important-feature detection
-   ├── manual anchor points
-   └── geometry-aware sparsification
+   ├── Sparsification ──► sparse guide points
    │
-   ▼
-Sparse N-point representation
+   └── Fitting ─────────► item placement plan
    │
    ▼
-Game-independent guide
+Per-game layer
    │
-   ├── ESO integration
-   ├── WoW integration
-   └── other game adapters
+   ├── item geometry
+   └── placement in game (ESO, WoW, ...)
    │
    ▼
-In-game construction guide
+In-game build
 ```
 
-The geometry-processing pipeline is kept separate from game-specific integrations.
+The geometry side is kept separate from the game-specific side, so a new game only needs its own layer.
 
 ---
 
-## Current Prototype
+## Where it stands
 
-An early end-to-end prototype has already been tested in **The Elder Scrolls Online**.
+### Sparsification prototype
 
-The current workflow demonstrates:
+The idea was first tried end to end in **The Elder Scrolls Online**. A model was turned into points, important features were picked out with some help from computer vision and then by hand, the rest was thinned out, and the result was brought into the game as a guide to build from.
 
-- conversion of a 3D model into a point-based representation;
-- CV-assisted detection of important features;
-- manual refinement of selected points;
-- sparsification of the remaining geometry;
-- transfer of the resulting guide into the game;
-- manual reconstruction using that guide.
-
-### Face example
+#### Face
 
 | Source mesh | CV-assisted feature selection | Sparse guide |
 | --- | --- | --- |
@@ -61,94 +54,91 @@ The current workflow demonstrates:
 | --- | --- | --- |
 | ![](assets/prototype/face_mesh_ESO.png) | ![](assets/prototype/face_mesh_eso_progress.png) | ![](assets/prototype/face_mesh_eso_final.png) |
 
-### Dragon example
+#### Dragon
 
-A second prototype applies the same general workflow to different geometry.
+Same workflow, different shape.
 
 | Sparse guide | Guide transferred in-game | Finished build |
 | --- | --- | --- |
 | ![](assets/prototype/dragon_mesh.png) | ![](assets/prototype/dragon_start.png) | ![](assets/prototype/dragon_full.png) |
 
-The original notebook code used for these experiments is not included in the repository. The current project is intended to turn the prototype into a general and reproducible pipeline.
+Those experiments ran in notebooks that aren't part of this repository. The library now has proper versions of the geometric sampling methods. The computer-vision feature detection hasn't been brought over yet.
+
+### Fitting
+
+Fitting fills a model with in-game items, using their real shapes, and picks a position, rotation and scale for each. A fit is described as a pipeline in YAML.
+
+It's still early, and the results are rough. Here's where the dinosaur is at:
+
+| Target mesh | Current fit |
+| --- | --- |
+| <img src="assets/fitting/dinosaur_target.png" width="320"> | <img src="assets/fitting/dinosaur_fit.png" width="320"> |
+
+### World of Warcraft
+
+[Mouse Housing Tools](integrations/wow/MouseHousingTools) is the WoW addon. It builds shapes and saved models from copies of a decor item: you click each copy, and the addon moves, turns and resizes it into place using the housing editor's own controls.
 
 ---
 
-## Core Problem
+## The problem
 
-Standard downsampling can preserve overall surface coverage while losing features that are disproportionately important for reconstruction.
+### Sparsification
 
-At a fixed point budget, the representation needs to balance:
+Ordinary downsampling keeps the overall shape but tends to lose the small things that make a model recognizable, like the eyes on a face or the claws on a dragon.
 
-- geometric coverage;
-- important local features;
-- manually selected anchors;
-- structural properties relevant to the model.
+So with a fixed number of points, you're juggling a few things at once: covering the whole surface, keeping the important details, and respecting points someone picked by hand.
 
-If important points are selected manually or through feature detection, the remaining point budget should be sampled **with those points already taken into account**, rather than generating an independent sparse representation and adding them afterwards.
+If some points are chosen first, by hand or by feature detection, the rest should be picked around them. Thinning the model on its own and adding the important points on top afterwards wastes part of the budget.
 
+### Fitting
 
----
+Items aren't points. Each one has a fixed shape, can only be scaled up or down so much, can only be turned in certain ways, and counts against the house's object limit.
 
-## Planned Methods
-
-Methods will be compared at identical target point counts.
-
-### Geometric baselines
-
-Standard methods such as **uniform sampling, farthest-point sampling, and mesh simplification** will provide reference baselines for geometry-only reduction.
-
-### Feature-aware sampling
-
-Important points can be fixed before the remaining geometry is sparsified.
-
-They may come from:
-
-- manual anchor selection;
-- geometric or mesh saliency;
-- CV-assisted landmark detection;
-- learned feature-selection methods where useful.
-
-The remaining points will then be selected while accounting for those existing anchors, allowing the available point budget to be distributed more effectively over the rest of the model.
-
-### Topology-aware analysis
-
-For models with meaningful connected components, loops, or cavities, the project will also investigate **Topological Data Analysis (TDA)** as an additional evaluation and sampling signal.
-
-Persistent homology can be used to test whether significant topological structures survive reduction and, where useful, whether this information can improve point selection.
+A good fit covers the model's surface and silhouette, doesn't stick out past it, doesn't waste items on overlap, and gets there with a sensible number of items and in a reasonable time.
 
 ---
 
-## Game Integration
+## Methods
 
-The core pipeline outputs a game-independent set of spatial guide points.
+Everything is compared at the same budget, whether that's points or items.
 
-Depending on the capabilities of a particular game, these can be represented in two main ways.
+### Sparsification
 
-### Direct visualization
+Uniform sampling, farthest-point sampling and mesh simplification are the baselines. They only look at geometry.
 
-Where addon APIs support custom 3D visualization, the guide can be displayed directly in-game as points or markers positioned at the generated coordinates.
+On top of that, important points get fixed first, and the remaining budget is spread over the rest of the model around them. Those points can come from manual picks, from geometric saliency, from computer-vision landmark detection, or later from learned models if that turns out to help.
 
-### Object-based representation
+### Fitting
 
-Where direct visualization is not available, in-game objects can be placed at the guide coordinates to represent the sparse model.
+A fit is built up in stages, and each stage mixes a few kinds of steps. Some steps add items, picking the best of a pool of candidate placements. Others go back over what's already there: they take an item out and put back whatever helps most, or try small shifts, turns and swaps for other items and keep the ones that improve the fit. So placing an item early doesn't lock it in.
 
-Different objects, colors, or markers may also be used to distinguish automatically selected points from important feature or anchor points.
+Candidates come from a few places: random spots across the model, spots aimed at whatever is still uncovered, and whole chains of items laid along the surface or through the middle of thin parts like legs and tails. With big candidate pools, a cheaper score narrows them down first, and only the best few get the full score.
 
-Initial target environments are:
+---
 
-- **The Elder Scrolls Online Housing**
-- **World of Warcraft Housing**
+## Getting it into a game
 
-Additional games can be supported through separate adapters without changing the core geometry pipeline.
+Out of the core pipeline comes either a set of guide points or a plan of item placements. Neither is tied to a game. Getting them into one takes two things.
+
+### Item geometry
+
+For every item a build uses, you need to know how it really behaves in that game: its size at normal scale, where its pivot is, which way it faces, and which rotations and scales the editor allows. Some of this can be pulled from the game's files, and some has to be measured in game.
+
+### Placement
+
+Housing editors rarely let an addon put an item at exact coordinates, so each game needs its own way around that.
+
+In **World of Warcraft**, an addon can copy a placed item and trigger the editor's move, rotate and resize actions, but it can't select an item or set a position directly. So the addon times each movement precisely, corrects for each item's pivot, and has the player click each copy as it goes.
+
+### Showing guides
+
+Guide points can be shown as markers if the game's addon API supports drawing in 3D. If it doesn't, ordinary in-game objects can stand in for the points, with different objects or colors marking the important ones.
+
+The first games are **The Elder Scrolls Online** and **World of Warcraft**. Others can be added as separate adapters without touching the core.
 
 ---
 
 ## Evaluation
 
-Reduction methods will be compared at the same point budgets using three main criteria:
+Methods are compared at the same budgets by how well the result matches the original shape and silhouette, whether the important details survive, and what it costs in items and fitting time.
 
-- **Geometric fidelity** — how well the sparse representation covers the original shape;
-- **Feature preservation** — whether important automatic and manually selected features remain represented;
-- **Topology preservation** — where relevant, whether significant structural properties survive reduction.
-
-A small reference model set will be included for reproducible comparisons, while the pipeline will also support user-provided 3D models.
