@@ -5,10 +5,14 @@ local State = Placement.States
 -- Making the pile: copies of the source placed from one cursor spot. Copies either
 -- stack where the source is, or, when a new copy covers the cursor, move aside one by one.
 
--- Cooldown starts after the game confirms placement.
-local COPY_DELAY = 0.2
-local THROTTLED_COPY_DELAY = 1
-local MAX_COPY_RETRIES = 3
+-- Cooldown starts after the game confirms placement. Faster piles run into WoW's request limit.
+local COPY_DELAY = 1
+-- An aside pile spreads its wait out instead: after the click, before the copy moves, and after the move is saved.
+local ASIDE_CLICK_WAIT = 0.25
+local ASIDE_SAVE_WAIT = 0.25
+local RETRIED = { TooManyRequests = true, DbError = true }
+local RETRY_FOR = 60
+local MAX_RETRY_DELAY = 10
 local SOURCE_HOLD = 1.2
 local CURSOR_TOLERANCE = 2
 -- WoW can report the old hover for a while after a copy lands.
@@ -19,10 +23,13 @@ local ASIDE_SWITCH_FRAMES = 10
 local ASIDE_SETTLE_FRAMES = 10
 local ASIDE_CLEAR_FRAMES = 30
 local MAX_ASIDE_STEPS = 10
+-- Up to this many copies off the main pile are easy to put back by hand.
+local FEW_OFF_PILE = 2
+local PREPARING = "Preparing copies. Keep the cursor still..."
 
 function Placement:ResetPreparation()
-    self.copiesCreated = 0
-    self.copyDelay, self.copyRetries, self.retryDelay = COPY_DELAY, 0, nil
+    self.copiesCreated, self.carried, self.fixingAside, self.asideShiftUsed = 0, nil, false, false
+    self.copyRetries, self.retryDelay, self.retryWaited, self.landedWhilePaused = 0, nil, 0, false
     self.cursor, self.cursorAway, self.returnHold, self.cursorNote = nil, false, nil, nil
     self.hoverGUID, self.hoverX, self.hoverY, self.still = nil, nil, nil, 0
     self.pile, self.detectFrames = nil, 0
@@ -54,8 +61,15 @@ function Placement:UpdateArming(elapsed)
     self.still = self.still + elapsed
     if self.still < SOURCE_HOLD then return end
 
+    local carried = self.carried
+    if carried and hovered.decorID ~= carried.decorID then
+        self:Abort("The copies made so far are of another item. Hover that item, or start the count over.")
+        return
+    end
     local ok, reason, shortage = self:UseSource(hovered)
-    if ok then ok, reason, shortage = self.api:CheckStock(hovered, #self.plan.items, self.storageColor) end
+    if ok then
+        ok, reason, shortage = self.api:CheckStock(hovered, #self.plan.items - self.copiesCreated, self.storageColor)
+    end
     if not ok then
         self.shortage = shortage
         self:Abort(reason)
@@ -63,7 +77,7 @@ function Placement:UpdateArming(elapsed)
     end
     self.api:UsePlacementSettings()
     self.cursor = { x = x, y = y }
-    self:SetState("basic", "Preparing copies. Keep the cursor still...")
+    self:SetState("basic", PREPARING)
     self:EnsureMode("BasicDecor")
 end
 
@@ -98,8 +112,7 @@ function Placement:CursorReady(elapsed)
 end
 
 function Placement:BeginCopy()
-    self:SetState("copy", string.format("Creating copy %d / %d. Keep the cursor still...",
-        self.copiesCreated + 1, #self.plan.items))
+    self:SetState("copy")
     -- Keep using the captured source when copies overlap it.
     self.api:BeginCopy(self.source, #self.plan.items - self.copiesCreated, self.storageColor)
 end
@@ -138,12 +151,45 @@ function Placement:NextCopy()
     end
 end
 
+-- A copy that was placed but hadn't started moving aside.
+local UNMOVED_STATES = { nextcopy = true, asideexpert = true, asideselect = true, asideclicked = true }
+
+function Placement:UnmovedCopy()
+    if self.pile ~= "aside" or not UNMOVED_STATES[self.state] then return nil end
+    return { source = { decorGUID = self.source.decorGUID, decorID = self.source.decorID }, asideTotal = self.asideTotal }
+end
+
+-- A copy that was placed but never moved aside waits for its click before the rest are made.
+function Placement:FixUnmovedCopy(unmoved)
+    self.source, self.pile, self.asideTotal, self.fixingAside = unmoved.source, "aside", unmoved.asideTotal, true
+    self.api:UsePlacementSettings()
+    self:BeginAside("Click the copy that wasn't moved aside yet. It moves aside.")
+end
+
+-- How many copies each run made. A run after a stop can start from another spot.
+function Placement:Batches()
+    local carried = self.carried
+    local batches = MHT.Util.Copy(carried and carried.batches or {})
+    local made = self.copiesCreated - (carried and carried.count or 0)
+    if made > 0 then batches[#batches + 1] = made end
+    return batches
+end
+
 function Placement:PileReady()
     self.cursor = nil
     self.cursorAway, self.returnHold = false, nil
     pcall(self.api.RestoreSettings, self.api, self.saved)
     self.saved = nil
     self.stage = "ready"
+    if self.carried then
+        local biggest = 0
+        for _, count in ipairs(self:Batches()) do biggest = math.max(biggest, count) end
+        local few = #self.plan.items - biggest <= FEW_OFF_PILE
+        self.splitPile = few and "strays" or "split"
+        self:End(string.format("All %d copies are made. Check they're all in one pile, then press Build.",
+            #self.plan.items))
+        return
+    end
     self:SetState("ready", string.format(
         "%d copies ready. Press Build, then click the pile's copies one at a time.", #self.plan.items))
 end
@@ -151,25 +197,61 @@ end
 function Placement:CopyPlaced(_, isNew)
     if not isNew then return end
     self.copiesCreated = self.copiesCreated + 1
-    self.copyRetries, self.retryDelay = 0, nil
+    local retried = self.retryWaited > 0
+    self.copyRetries, self.retryDelay, self.retryWaited = 0, nil, 0
     if self.copiesCreated < #self.plan.items or self.pile ~= "source" then
-        self:SetState("nextcopy", string.format("Created copy %d / %d. Keep the cursor still...",
-            self.copiesCreated, #self.plan.items))
+        self:SetState("nextcopy", retried and PREPARING or nil)
     else
         self:PileReady()
     end
 end
 
--- Returns true while WoW's request limit is being waited out.
-function Placement:RetryThrottledCopy()
+-- Returns true when the failed copy is retried, or preparation pauses so it can continue later.
+function Placement:RetryCopy(name, failure)
+    if not RETRIED[name] then return false end
     if self.state == "throttled" then return true end
     if self.state ~= "copy" and self.state ~= "placing" then return false end
+    if self.retryWaited >= RETRY_FOR then
+        self:PausePreparation(failure)
+        return true
+    end
     self.copyRetries = self.copyRetries + 1
-    if self.copyRetries > MAX_COPY_RETRIES then return false end
-    self.copyDelay, self.retryDelay = THROTTLED_COPY_DELAY, 2 ^ self.copyRetries
+    self.retryDelay = math.min(2 ^ self.copyRetries, MAX_RETRY_DELAY)
+    self.retryWaited = self.retryWaited + self.retryDelay
     self:SetState("throttled", string.format(
-        "WoW's housing request limit reached. Waiting %d seconds before retrying copy %d / %d. Keep the cursor still.",
-        self.retryDelay, self.copiesCreated + 1, #self.plan.items))
+        "WoW rejected copy %d / %d (%s). Retrying in %d seconds. Keep the cursor still.",
+        self.copiesCreated + 1, #self.plan.items, name, self.retryDelay))
+    return true
+end
+
+-- Keeps the copies made so far and the cursor spot.
+function Placement:PausePreparation(failure)
+    if self:StateInfo().copying and self.api:Mode() == Enum.HouseEditorMode.BasicDecor
+        and self.api:HasPendingCopy() then
+        pcall(self.api.Cancel, self.api)
+    end
+    if self.saved then pcall(self.api.RestoreSettings, self.api, self.saved) end
+    self.saved, self.landedWhilePaused = nil, false
+    self:SetState("paused", string.format("%s Preparation paused with %d copies. Don't move the camera.",
+        failure, self.copiesCreated))
+end
+
+-- WoW can still save the copy it reported as failed.
+function Placement:CopyLandedWhilePaused(isNew)
+    if not isNew then return end
+    self.copiesCreated = self.copiesCreated + 1
+    self.landedWhilePaused = true
+end
+
+function Placement:ContinuePreparation()
+    if not self.api:Active() then return nil, "Open the housing editor first." end
+    self.saved = self.api:SaveSettings()
+    self.api:UsePlacementSettings()
+    self.copyRetries, self.retryDelay, self.retryWaited = 0, nil, 0
+    self.cursorAway, self.returnHold, self.modeRequest = false, nil, nil
+    local landed = self.landedWhilePaused
+    self.landedWhilePaused = false
+    self:SetState(landed and "nextcopy" or "basic", PREPARING)
     return true
 end
 
@@ -186,7 +268,8 @@ end
 
 function Placement:BeginAside(prompt)
     self.asidePrompt = prompt
-    self:SetState("asideexpert", "Switching to Advanced mode...")
+    -- The steps between clicks are quick, so the footer keeps the click prompt instead of flickering.
+    self:SetState("asideexpert")
     self:EnsureMode("ExpertDecor")
 end
 
@@ -205,7 +288,10 @@ function Placement:UpdateAsideSelection(elapsed)
     if self:IsNewCopy(selected) then
         if not down and self.asideClick then
             self.asideSeen = self.asideSeen + 1
-            if self.asideSeen >= 2 then self:MoveCopyAside(guid, elapsed) end
+            if self.asideSeen >= 2 then
+                self.clickedGUID = guid
+                self:SetState("asideclicked")
+            end
         end
         return
     end
@@ -222,15 +308,16 @@ end
 function Placement:MoveCopyAside(guid, elapsed)
     self.lastRejectedGUID, self.activeGUID, self.asideGUID = nil, guid, guid
     local shift = self.asideTotal or MHT.ItemProfiles.AsideStep(self.source.decorID)
-    self:SetState("asidemoving", "Moving the copy aside...")
+    self:SetState("asidemoving")
     self.motion:Shift(shift, guid, function()
-        self:SetState("asidecommitting", "Saving the copy...")
+        self:SetState("asidecommitting")
         self.api:Commit()
     end)
     self:StepAside(elapsed)
 end
 
 function Placement:StepAside(elapsed)
+    if IsShiftKeyDown() then self.asideShiftUsed = true end
     if self.api:Mode() ~= Enum.HouseEditorMode.ExpertDecor then
         -- Leaving Advanced mode cancels the unfinished move.
         self.motion:Stop()
@@ -254,10 +341,16 @@ end
 function Placement:CopyAsideSaved(guid, isNew)
     if isNew or guid and guid ~= self.activeGUID then return end
     self.activeGUID = nil
+    if self.fixingAside then
+        -- The cursor spot is gone, so the next copy starts from a fresh hover.
+        self.fixingAside = false
+        self:SetState("arming", "Copy moved aside. Hover the item to copy and hold the cursor still.")
+        return
+    end
     if not self.asideTotal then self.asideSteps = self.asideSteps + 1 end
     if self.copiesCreated < #self.plan.items then
         self.switchFrames = 0
-        self:SetState("asidewait", "Copy moved aside. Keep the cursor still...")
+        self:SetState("asidewait")
     else
         self:FinishAside()
     end
@@ -305,19 +398,24 @@ function Placement.PrepareSeconds(count)
     return SOURCE_HOLD + count * COPY_DELAY
 end
 
-function Placement:PileCount()
-    if self.pile ~= "aside" then return self.copiesCreated end
+-- Copies moved aside since this run started.
+function Placement:MovedAside()
     local count = 0
     for _ in pairs(self.inPile) do count = count + 1 end
     return count
 end
 
-function Placement:PrepareRemaining()
+function Placement:PileCount()
+    if self.pile ~= "aside" then return self.copiesCreated end
+    return (self.carried and self.carried.count or 0) + self:MovedAside()
+end
+
+function Placement:PrepareRemaining(shift)
     local perCopy = COPY_DELAY
     if self.pile == "aside" then
-        local shift = self.asideTotal or MHT.ItemProfiles.AsideStep(self.source.decorID)
-        perCopy = perCopy + MHT.Motion.Seconds(MHT.Motion.Phases(shift, MHT.Motion.StandardProfile))
-            + frames(ASIDE_SWITCH_FRAMES + ASIDE_SETTLE_FRAMES)
+        local step = self.asideTotal or MHT.ItemProfiles.AsideStep(self.source.decorID)
+        local move = MHT.Motion.Seconds(MHT.Motion.Phases(step, MHT.Motion.StandardProfile), shift)
+        perCopy = ASIDE_CLICK_WAIT + ASIDE_SAVE_WAIT + move + frames(ASIDE_SWITCH_FRAMES + ASIDE_SETTLE_FRAMES)
     end
     local hold = self.state == "arming" and math.max(0, SOURCE_HOLD - self.still) or 0
     return hold + (#self.plan.items - self:PileCount()) * perCopy
@@ -336,14 +434,16 @@ State.copy = { cursor = true, copying = true, update = function(self)
         -- Leaving Basic mode drops the pending copy; start it again.
         self.state = "basic"
     elseif self.api:HasPendingCopy() then
-        placePending(self, "Placing a copy at the start point...")
+        placePending(self)
     end
 end }
 
 State.placing = { copying = true, saved = Placement.CopyPlaced }
 
 State.nextcopy = { cursor = true, update = function(self)
-    if self.age >= self.copyDelay and self:EnsureMode("BasicDecor") and not self.api:HasPendingCopy() then
+    -- An aside pile has its own waits, so it asks for the click right away.
+    local wait = self.pile == "aside" and 0 or COPY_DELAY
+    if self.age >= wait and self:EnsureMode("BasicDecor") and not self.api:HasPendingCopy() then
         self:NextCopy()
     end
 end }
@@ -354,7 +454,7 @@ State.throttled = { cursor = true, copying = true, saved = Placement.CopyPlaced,
     elseif self.age >= self.retryDelay then
         if not self.api:HasPendingCopy() then
             self:BeginCopy()
-        elseif not placePending(self, "Retrying the pending copy after WoW's request limit...") then
+        elseif not placePending(self, "Retrying the copy...") then
             self:Abort("The pending item changed while waiting to retry the copy.")
         end
     end
@@ -366,13 +466,22 @@ end }
 
 State.asideselect = { waits = true, update = Placement.UpdateAsideSelection }
 
+State.asideclicked = { waits = true, update = function(self, elapsed)
+    local selected = self.api:Selected()
+    if not selected or selected.decorGUID ~= self.clickedGUID then
+        self:AskAsideClick("The copy lost its selection. ")
+    elseif self.age >= ASIDE_CLICK_WAIT then
+        self:MoveCopyAside(self.clickedGUID, elapsed)
+    end
+end }
+
 State.asidemoving = { waits = true, update = Placement.StepAside }
 
 State.asidecommitting = { action = "saving the copy moved aside", saved = Placement.CopyAsideSaved }
 
 State.asidewait = { update = function(self)
     self.switchFrames = self.switchFrames + 1
-    if self.switchFrames >= ASIDE_SWITCH_FRAMES then
+    if self.switchFrames >= ASIDE_SWITCH_FRAMES and self.age >= ASIDE_SAVE_WAIT then
         self.settleFrames = 0
         self:SetState("asidesettle")
         self:EnsureMode("BasicDecor")
