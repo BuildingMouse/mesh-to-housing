@@ -2,6 +2,9 @@
     <Binding name="MOUSEHOUSINGTOOLS_TOGGLE" category="BINDING_HEADER_MOUSEHOUSINGTOOLS">
         MouseHousingTools_RunBinding("toggle")
     </Binding>
+    <Binding name="MOUSEHOUSINGTOOLS_START" category="BINDING_HEADER_MOUSEHOUSINGTOOLS">
+        MouseHousingTools_RunBinding("start")
+    </Binding>
     <Binding name="MOUSEHOUSINGTOOLS_MOVE" category="BINDING_HEADER_MOUSEHOUSINGTOOLS">
         MouseHousingTools_RunBinding("move")
     </Binding>

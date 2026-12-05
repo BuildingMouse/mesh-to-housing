@@ -3,6 +3,9 @@ local HoverCopy = {}
 HoverCopy.__index = HoverCopy
 MHT.HoverCopy = HoverCopy
 
+-- To not run into WoW's request limit.
+local PLACE_DELAY = 1
+
 function HoverCopy.New(api, notify)
     return setmetatable({ api = api, notify = notify, state = "idle" }, HoverCopy)
 end
@@ -78,6 +81,7 @@ function HoverCopy:Update(elapsed)
         if not pending then return end
         if pending.decorID ~= self.source.decorID then self:Stop("The selected item changed."); return end
         if self.place then
+            if self.age < PLACE_DELAY then return end
             self.state, self.age = "placing", 0
             self.api:PlaceCopy()
         else

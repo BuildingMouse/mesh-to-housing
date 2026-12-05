@@ -53,7 +53,10 @@ function Footer.New(window, parent)
     end
     self.start = anchor(UI.Button(body, "Prepare items", 0, 0, 120, function() window:StartPlacement() end, "primary", 40),
         "TOPRIGHT", -14, -14)
-    self.stop = anchor(UI.Button(body, "End", 0, 0, 120, function() window:EndPlacement() end, nil, 40),
+    -- After a preparation stops partway, this button starts it over as Restart.
+    self.stop = anchor(UI.Button(body, "End", 0, 0, 120, function()
+        if self.restart then window:RestartPreparation() else window:EndPlacement() end
+    end, nil, 40),
         "TOPRIGHT", self.start, "TOPLEFT", -8, 0)
     self.skip = anchor(UI.Button(body, "Skip item", 0, 0, 120, function() window:SkipItem() end, nil, 40),
         "TOPRIGHT", self.stop, "TOPLEFT", -8, 0)
@@ -179,12 +182,13 @@ end
 
 local function startText(placement, fromPile)
     if placement:Ready() then return "Build" end
-    if placement:Paused() then return "Resume" end
+    if placement:Paused() then return placement.stage == "preparing" and "Continue" or "Resume" end
     if placement.stage == "preparing" then return "Preparing…" end
     if placement.pauseRequested then return "Pausing…" end
     if placement:CanPause() then return "Pause" end
     if placement:Busy() then return "Placing…" end
-    return fromPile and "Build" or "Prepare items"
+    if fromPile then return "Build" end
+    return placement.prepared and "Continue" or "Prepare items"
 end
 
 local function stopText(placement)
@@ -193,13 +197,16 @@ local function stopText(placement)
 end
 
 function Footer:Update(placement, canStart, running, fromPile)
+    self.restart = not running and not fromPile and placement.prepared ~= nil
     self.start:SetEnabled(canStart)
     self.start:SetText(startText(placement, fromPile))
-    self.stop:SetText(stopText(placement))
-    self.stop:SetEnabled(running)
-    self.stop:SetShown(running)
+    self.stop:SetText(self.restart and "Restart" or stopText(placement))
+    self.stop:SetEnabled(running or self.restart)
+    self.stop:SetShown(running or self.restart)
     self.pile:SetChecked(fromPile)
     self.pile:SetShown(not running)
+    self.pile:ClearAllPoints()
+    self.pile:SetPoint("TOPRIGHT", self.restart and self.stop or self.start, "TOPLEFT", -120, -8)
     self.skip:SetShown(placement:CanSkip())
     self:Resize()
 end

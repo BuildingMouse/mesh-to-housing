@@ -93,6 +93,7 @@ function Placement:SendSave(item, message)
 end
 
 function Placement:Build()
+    if self.stage == "preparing" and self:Paused() then return self:ContinuePreparation() end
     if not self:Ready() and not self:Paused() then return nil, "Prepare items or use an existing pile first." end
     if not self.api:Active() then return nil, "Open the housing editor first." end
     local item = self:Current()
@@ -346,6 +347,7 @@ function Placement:MoveSaveFailed(event, result)
 end
 
 function Placement:PausedSaveConfirmed(guid, isNew)
+    if self.stage == "preparing" then return self:CopyLandedWhilePaused(isNew) end
     local item = self:Current()
     if isNew or not item or item.state ~= "saving" or guid and guid ~= item.guid then return end
     self:SettleSave(item, item.onSaved)

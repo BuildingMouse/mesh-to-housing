@@ -2,6 +2,7 @@ local _, MHT = ...
 
 BINDING_HEADER_MOUSEHOUSINGTOOLS = "Mouse Housing Tools"
 BINDING_NAME_MOUSEHOUSINGTOOLS_TOGGLE = "Open / close the window"
+BINDING_NAME_MOUSEHOUSINGTOOLS_START = "Prepare / Continue / Build"
 BINDING_NAME_MOUSEHOUSINGTOOLS_MOVE = "Move item (Move tab)"
 BINDING_NAME_MOUSEHOUSINGTOOLS_STOP_MOVE = "Stop move (Move tab)"
 BINDING_NAME_MOUSEHOUSINGTOOLS_CAPTURE = "Start / stop capture (Move tab)"
@@ -9,7 +10,7 @@ BINDING_NAME_MOUSEHOUSINGTOOLS_COPY = "Copy hovered item"
 BINDING_NAME_MOUSEHOUSINGTOOLS_COPY_PLACE = "Copy and place hovered item"
 
 -- In the order the settings page lists them.
-MHT.BindingActions = { "MOUSEHOUSINGTOOLS_TOGGLE", "MOUSEHOUSINGTOOLS_MOVE", "MOUSEHOUSINGTOOLS_STOP_MOVE",
+MHT.BindingActions = { "MOUSEHOUSINGTOOLS_TOGGLE", "MOUSEHOUSINGTOOLS_START", "MOUSEHOUSINGTOOLS_MOVE", "MOUSEHOUSINGTOOLS_STOP_MOVE",
     "MOUSEHOUSINGTOOLS_CAPTURE", "MOUSEHOUSINGTOOLS_COPY", "MOUSEHOUSINGTOOLS_COPY_PLACE" }
 
 function MouseHousingTools_RunBinding(action)
@@ -19,6 +20,10 @@ function MouseHousingTools_RunBinding(action)
     if focus then return end
     local ok, reason = pcall(function()
         if action == "toggle" then window:Toggle(); return end
+        if action == "start" then
+            if window.mode ~= "move" then window:StartPlacement() end
+            return
+        end
         if not MHT.Housing:Active() then return end
         if action == "stopMove" then window:StopMove(); return end
         if action == "copy" or action == "copyPlace" then

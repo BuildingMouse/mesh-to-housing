@@ -103,8 +103,18 @@ function Placement:Start(plan, stage)
     self.modeRequest = nil
     self.activeGUID, self.lastRejectedGUID, self.staleGUID = nil, nil, nil
     self:ResetPreparation()
+    -- Copies from a stopped preparation of the same shape still count.
+    local prepared = self.prepared
+    self.prepared = nil
+    if stage == "preparing" and prepared and MHT.Util.Same(prepared.plan, plan) then
+        self.carried, self.copiesCreated = prepared, prepared.count
+    end
 
     self.saved = self.api:SaveSettings()
+    if self.carried and self.carried.unmoved then
+        self:FixUnmovedCopy(self.carried.unmoved)
+        return true
+    end
     if stage == "preparing" and self.api:IsSelected() then
         pcall(self.api.Cancel, self.api)
         self:EnsureMode("BasicDecor")
@@ -119,12 +129,12 @@ function Placement:Start(plan, stage)
     return true
 end
 
-function Placement.Estimate(plan, fromPile)
+function Placement.Estimate(plan, fromPile, prepared)
     local seconds = 0
     for _, item in ipairs(Placement.ItemSeconds(plan, plan.requires or MHT.ItemProfiles.DEFAULT_DECOR_ID)) do
         seconds = seconds + item
     end
-    if not fromPile then seconds = seconds + Placement.PrepareSeconds(#plan.items) end
+    if not fromPile then seconds = seconds + Placement.PrepareSeconds(#plan.items - (prepared or 0)) end
     return seconds
 end
 
@@ -176,6 +186,7 @@ function Placement:End(message)
     end
 
     self.motion:Stop()
+    local unmoved = self.stage == "preparing" and self:UnmovedCopy() or nil
 
     local available = self.api:Available()
     local selected = available and self.api:Selected()
@@ -190,6 +201,11 @@ function Placement:End(message)
     message = message or endMessage(self)
     if self.stage == "preparing" then message = message .. " " .. copiesPlaced(self.copiesCreated) end
 
+    if self.stage == "preparing" and self.copiesCreated > 0 and self.copiesCreated < #self.plan.items then
+        local source = self.source or self.carried
+        self.prepared = { plan = self.plan, count = self.copiesCreated, decorID = source.decorID,
+            batches = self:Batches(), unmoved = unmoved }
+    end
     self.saved = nil
     self.cursor = nil
     self.cursorAway, self.returnHold = false, nil
@@ -200,10 +216,12 @@ function Placement:End(message)
     self:SetState("idle", message)
 end
 
--- While preparing, any camera move changes the spot under the cursor. While building, only
--- moving an item follows the camera, but the editor keys stay off for the whole item.
+-- While preparing, any camera move changes the spot under the cursor, so a paused pile is watched too.
+-- While building, only moving an item follows the camera, but the editor keys stay off for the whole item.
 function Placement:WatchingCamera()
-    if self.stage == "preparing" and self.cursor and self:Busy() then return "prepare" end
+    if self.stage == "preparing" and (self.cursor or self.fixingAside) and (self:Busy() or self:Paused()) then
+        return "prepare"
+    end
     if self.stage ~= "building" then return nil end
     if self.state == "moving" and self.motion:IsTranslating() then return "move" end
     if self.state == "moving" or self.state == "committing" then return "keys" end
@@ -211,7 +229,10 @@ end
 
 function Placement:CameraUsed(kind)
     local watching, dont = self:WatchingCamera(), Placement.DONT[kind]
-    if watching == "prepare" then
+    if watching == "prepare" and self:Paused() then
+        self:Abort("Preparation ended, because the cursor spot is lost when you " .. dont
+            .. ". Continue makes the rest from a new spot.")
+    elseif watching == "prepare" then
         self:Abort("Preparation stopped. Please don't " .. dont .. ".")
     elseif (watching == "move" or watching == "keys" and self.state == "moving") and self:CheckBuildContext() then
         self:Interrupt("Build paused. Please don't " .. dont .. " while an item moves.")
@@ -288,7 +309,7 @@ function Placement:FailureText(event, result)
 end
 
 function Placement:OnFailure(event, result)
-    if event == "HOUSING_DECOR_PLACE_FAILURE" and resultName(result) == "TooManyRequests"
-        and self:RetryThrottledCopy() then return end
+    if event == "HOUSING_DECOR_PLACE_FAILURE"
+        and self:RetryCopy(resultName(result), self:FailureText(event, result)) then return end
     self:Abort(self:FailureText(event, result))
 end

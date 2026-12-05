@@ -326,6 +326,8 @@ function Window:Refresh()
     self.settingsPanel:Refresh()
     local plan, reason = self.settingsPanel:Plan()
     self.plan = plan
+    local prepared = self.placement.prepared
+    if prepared and not (plan and MHT.Util.Same(prepared.plan, plan)) then self.placement.prepared = nil end
     self.preview:SetPlan(plan, self.settingsPanel:Section().points, self:PreviewView())
     self:UpdateProgress(true)
     self:SetStatus(plan and self:StartHint(plan) or reason or "")
@@ -362,11 +364,35 @@ end
 
 function Window:StartHint(plan)
     local item = plan.requires and "the " .. MHT.ItemProfiles.Name(plan.requires) or "the item"
+    local prepared = self:PreparedCount()
+    local unmoved = prepared > 0 and self.placement.prepared.unmoved
     if self.useExistingPile then
         return string.format("Stack %d copies of %s in one spot, then press Build and click them one at a time.",
             #plan.items, item)
     end
+    if unmoved then
+        return string.format("Press Continue, then click the copy that wasn't moved aside yet. Then %d more copies follow.",
+            #plan.items - prepared)
+    end
+    if prepared > 0 then
+        return string.format("Press Continue to make the other %d copies, then hover %s and hold the cursor still.",
+            #plan.items - prepared, item)
+    end
     return string.format("Press Prepare items, then hover %s to copy and hold the cursor still.", item)
+end
+
+-- Copies from a stopped preparation of this shape. The next Prepare items only makes the rest.
+function Window:PreparedCount()
+    local prepared = self.placement.prepared
+    return prepared and prepared.count or 0
+end
+
+-- Forgets the kept copies and prepares all of them again.
+function Window:RestartPreparation()
+    if self:Locked() then return end
+    self.placement.prepared = nil
+    self:Refresh()
+    self:StartPlacement()
 end
 
 function Window:UseExistingPile(checked)
@@ -511,7 +537,7 @@ end
 function Window:WatchCamera()
     local placement, mover = self.placement, self.mover
     local guid = placement.activeGUID or mover:Busy() and mover.guid or nil
-    self.camera:Update(placement:WatchingCamera() or mover:WatchingCamera(), guid)
+    self.camera:Update(placement:WatchingCamera() or mover:WatchingCamera(), guid, placement.state == "asideselect")
 end
 
 function Window:SkipItem()
@@ -525,6 +551,11 @@ function Window:SetStatus(message)
 end
 
 function Window:OnPlacementMessage(message, completed, total)
+    if self.placement.splitPile then
+        self.useExistingPile = true
+        self.tutorial:Warn(self.placement.splitPile)
+        self.placement.splitPile = nil
+    end
     self:SaveBuildProgress()
     self:FitToBuild()
     self:SetStatus(message)
@@ -550,7 +581,7 @@ function Window:UpdateProgress(reset)
         self.preview:SetItemLooks(self:ItemLooks())
     else
         self.preview:SetItemLooks({})
-        footer:SetTime(plan and MHT.Placement.Estimate(plan, self.useExistingPile))
+        footer:SetTime(plan and MHT.Placement.Estimate(plan, self.useExistingPile, self:PreparedCount()))
         footer:SetProgress(nil)
     end
 end
@@ -569,7 +600,11 @@ end
 function Window:CountText(total, running)
     local placement = self.placement
     if total == 0 then return "Items: —" end
-    if not running then return string.format("%d items", total) end
+    if not running then
+        local prepared = self:PreparedCount()
+        if prepared > 0 then return string.format("Prepared %d / %d", prepared, total) end
+        return string.format("%d items", total)
+    end
     if placement.stage == "preparing" then return string.format("Preparing %d / %d", placement.copiesCreated, total) end
     if placement:Ready() then return string.format("%d copies ready", total) end
     return string.format("%d / %d", placement:Completed(), total)

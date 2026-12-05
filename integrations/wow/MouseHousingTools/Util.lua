@@ -9,6 +9,17 @@ function Util.Copy(value)
     return result
 end
 
+function Util.Same(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for key, entry in pairs(a) do
+        if not Util.Same(entry, b[key]) then return false end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+    return true
+end
+
 function Util.Finite(value)
     return type(value) == "number" and value == value and math.abs(value) < math.huge
 end

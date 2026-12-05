@@ -22,6 +22,7 @@ local function showHelp()
     DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Mouse Housing Tools|r (" .. version .. ")")
     for _, line in ipairs({
         "/mht - Open or close the window.",
+        "/mht prepare - Prepare items or continue. Same as the main footer button.",
         "/mht settings - Open the settings.",
         "/mht resetwindow - Center the window, reset its size and all shape settings, and end any build.",
         "/mht tips - Restart the tutorial.",
@@ -57,6 +58,8 @@ local function initialize()
             MHT.window:ResetWindow()
             DEFAULT_CHAT_FRAME:AddMessage("Mouse Housing Tools: window, shape settings and build reset.")
             return
+        elseif command == "prepare" or command == "continue" then
+            if MHT.window.mode ~= "move" then MHT.window:StartPlacement() end
         elseif command == "settings" then
             MHT.window:OpenOptions()
         elseif command == "tips" then

@@ -16,9 +16,8 @@ local MODES = {
     keys = { itemKeys = true },
 }
 
--- While preparing, a press this short is a click, not a camera drag.
-local CLICK_SECONDS = 0.25
 local ZOOM_TOLERANCE = 0.01
+local CLICK_FRAMES = 10
 
 local CAMERA_ACTIONS = { "TURNLEFT", "TURNRIGHT", "PITCHUP", "PITCHDOWN", "MOVEANDSTEER", "NEXTVIEW", "PREVVIEW",
     "SETVIEW1", "SETVIEW2", "SETVIEW3", "SETVIEW4", "SETVIEW5", "FLIPCAMERAYAW" }
@@ -29,10 +28,6 @@ local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LA
 
 local DRAG_EVENTS = { "PLAYER_STARTED_LOOKING", "PLAYER_STOPPED_LOOKING", "PLAYER_STARTED_TURNING",
     "PLAYER_STOPPED_TURNING" }
-
-local function now()
-    return GetTime and GetTime() or 0
-end
 
 local function zoom()
     return GetCameraZoom and GetCameraZoom() or 0
@@ -73,7 +68,9 @@ function CameraWatch:Listen(on)
 end
 
 -- Runs every frame, with one of the modes above or nil.
-function CameraWatch:Update(mode, guid)
+function CameraWatch:Update(mode, guid, clickExpected)
+    self.clickExpected = clickExpected
+    if not clickExpected then self.press = nil end
     self:TrackItem(guid)
     local ignoring = self:IgnoringSelectionClick()
     if mode ~= self.mode then
@@ -85,7 +82,7 @@ end
 
 function CameraWatch:Start(mode)
     local rules = MODES[mode]
-    self.mode, self.rules, self.looking, self.turning, self.pressedAt = mode, rules, false, false, nil
+    self.mode, self.rules, self.looking, self.turning, self.press = mode, rules, false, false, nil
     if rules.drags then
         for _, event in ipairs(DRAG_EVENTS) do self.events:RegisterEvent(event) end
     end
@@ -97,7 +94,7 @@ end
 
 -- Events stop here, so a drag can't be followed past a stop.
 function CameraWatch:Stop()
-    self.mode, self.rules, self.looking, self.turning, self.pressedAt, self.zoom = nil, nil, false, false, nil, nil
+    self.mode, self.rules, self.looking, self.turning, self.zoom, self.press = nil, nil, false, false, nil, nil
     self.events:UnregisterAllEvents()
     self:Listen(false)
     self.watched = {}
@@ -155,16 +152,30 @@ function CameraWatch:Check(ignoring)
         return
     end
     if not self.rules.drags then return end
-    local dragging = self:Dragging()
-    if self.mode == "prepare" then
-        -- A click can nudge the camera a little, so only a longer press counts.
-        if not dragging then
-            self.pressedAt = nil
-            return
-        end
-        self.pressedAt = self.pressedAt or now()
-        if now() - self.pressedAt > CLICK_SECONDS then self:Used("camera") end
-    elseif dragging and not ignoring then
+    if self.clickExpected then
+        self:CheckClick()
+    elseif self:Dragging() and not ignoring then
+        self:Used("camera")
+    end
+end
+
+function CameraWatch:SelectedGUID()
+    local selected = self.api:Selected()
+    return selected and selected.decorGUID or false
+end
+
+function CameraWatch:CheckClick()
+    if self:Dragging() then
+        self.press = self.press or { guid = self:SelectedGUID(), frames = 0 }
+        self.press.frames = 0
+        return
+    end
+    local press = self.press
+    if not press then return end
+    press.frames = press.frames + 1
+    if self:SelectedGUID() ~= press.guid then
+        self.press = nil
+    elseif press.frames > CLICK_FRAMES then
         self:Used("camera")
     end
 end
@@ -204,5 +215,5 @@ function CameraWatch:OnEvent(event, ...)
     elseif event == "PLAYER_STARTED_TURNING" or event == "PLAYER_STOPPED_TURNING" then
         self.turning = event == "PLAYER_STARTED_TURNING"
     end
-    if self.mode ~= "prepare" then self:Check(self:IgnoringSelectionClick()) end
+    if not self.clickExpected then self:Check(self:IgnoringSelectionClick()) end
 end

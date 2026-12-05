@@ -8,6 +8,10 @@ local GAP = 6
 local CURSOR_MARGIN = 40
 local EVENT_SECONDS = 25
 local WARNING_SECONDS = 5
+local WARNING_TIMES = { split = 12, strays = 10, asideShift = 3 }
+-- Big aside piles get a Shift hint once a few copies have moved without it.
+local ASIDE_SHIFT_ITEMS = 20
+local ASIDE_SHIFT_AFTER = 3
 
 local function placement(self)
     return self.window.placement
@@ -265,7 +269,7 @@ end
 
 local WARNINGS = {
     prepare = function(event)
-        return "Please don't " .. dont(event.kind) .. " while I make copies. Press Prepare items to start again."
+        return "Please don't " .. dont(event.kind) .. " while I make copies. Press the button again to continue."
     end,
     build = function(event)
         return "Please don't " .. dont(event.kind) .. " while I move items. Press Resume and click the same item."
@@ -273,12 +277,21 @@ local WARNINGS = {
     move = function(event) return "Please don't " .. dont(event.kind) .. " while I move items." end,
     capture = function(event) return "Please don't " .. dont(event.kind) .. " while I capture." end,
     shift = function() return "Please don't press Shift so often while I move items." end,
+    split = function() return "Looks like your copies aren't all in one spot. Put them in one pile first. The Move tab can help." end,
+    asideShift = function() return "You can hold Shift to move the copies aside faster." end,
+    strays = function() return "Looks like a copy or two ended up off the pile. Put them back before you build." end,
+}
+
+-- Warnings that go away as soon as the player does what they ask.
+local WARNING_DONE = {
+    prepare = function(self) return placement(self):Busy() end,
 }
 
 local WARNING_MARKS = {
     prepare = function(w) return { w.footer.start } end,
     build = function(w) return { w.footer.start } end,
     move = function(w) return { w.footer.move } end,
+    split = function(w) return { w.tabs.move } end,
 }
 
 -- Setup
@@ -351,7 +364,7 @@ function Tutorial:Warn(kind, event)
     local tip = self.displayed and STEPS[self.current]
     if tip and tip.topic == kind then return end
     self.warning = { step = { text = WARNINGS[kind](event or {}), mark = WARNING_MARKS[kind], warning = true },
-        shown = 0 }
+        done = WARNING_DONE[kind], shown = 0, seconds = WARNING_TIMES[kind] or WARNING_SECONDS }
 end
 
 function Tutorial:OnCameraUsed(what, kind)
@@ -363,6 +376,7 @@ function Tutorial:WatchSession()
     local running = p:HasSession()
     if running and not self.hadSession then
         self.events.shortage, self.events.finished = nil, nil
+        self.asideShiftTold = false
         self:SeeTrack()
     elseif not running and self.hadSession then
         if self.lastStage == "building" then
@@ -374,6 +388,11 @@ function Tutorial:WatchSession()
     end
     self.hadSession = running
     self.lastStage = running and p.stage or nil
+    if not self.asideShiftTold and preparing(self) and p.pile == "aside" and #p.plan.items > ASIDE_SHIFT_ITEMS
+        and p:MovedAside() >= ASIDE_SHIFT_AFTER and not p.asideShiftUsed then
+        self.asideShiftTold = true
+        self:Warn("asideShift")
+    end
 end
 
 
@@ -401,7 +420,7 @@ end
 function Tutorial:UpdateWarning(elapsed)
     local warning = self.warning
     if not warning then return false end
-    if warning.shown >= WARNING_SECONDS then
+    if warning.shown >= warning.seconds or warning.done and warning.done(self) then
         self.warning = nil
         self.guide:Hide()
         return false
