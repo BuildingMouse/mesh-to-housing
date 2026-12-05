@@ -15,6 +15,10 @@ local SLOW_DRAW = 30
 -- Past these many outline edges, full quality drops hidden lines, then outlines.
 -- A box has 12, so these match 50 and 150 boxes.
 local HIDDEN_EDGES, OUTLINE_EDGES = 600, 1800
+-- Milliseconds of drawing per frame. Longer draws go on in the next frame.
+local FRAME_WORK = 12
+local LEVELS = { full = "hidden", simplified = "outlines", points = "points" }
+local WORK = { hidden = 3, outlines = 2, points = 1 }
 
 -- Each kind of plan starts from its own angle.
 local VIEWS = {
@@ -90,7 +94,11 @@ function Preview.New(parent, compact)
     self.frame:SetScript("OnHide", function() self.drag = nil end)
     self.frame:SetScript("OnUpdate", function()
         self:FollowDrag()
-        if self.pending and GetTime() >= (self.nextDraw or 0) and not self:WaitingForRelease() then self:Render() end
+        if self.job then
+            self:Resume()
+        elseif self.pending and GetTime() >= (self.nextDraw or 0) and not self:WaitingForRelease() then
+            self:Render()
+        end
     end)
     return self
 end
@@ -112,12 +120,20 @@ function Preview:FollowDrag()
 end
 
 -- "hidden" outlines, plain "outlines" where items show through each other, or "points".
+-- Big or slow shapes draw less, unless the player picked the level for this shape.
 function Preview:Detail()
-    if self.pointMode or self.quality == "points" then return "points" end
+    if self.pointMode then return "points" end
+    local asked = LEVELS[self.quality] or "hidden"
+    if self.held then return asked end
     local count = self:EdgeCount()
-    if count > OUTLINE_EDGES then return "points" end
     local slow = self.slowFrom and self.slowFrom.view == self.view and count >= self.slowFrom.count
-    return (self.quality == "simplified" or count > HIDDEN_EDGES or slow) and "outlines" or "hidden"
+    local auto = "hidden"
+    if count > OUTLINE_EDGES then
+        auto = "points"
+    elseif slow or count > HIDDEN_EDGES then
+        auto = "outlines"
+    end
+    return WORK[auto] < WORK[asked] and auto or asked
 end
 
 -- Each item's outline parts, kept until the plan changes.
@@ -163,18 +179,48 @@ function Preview:WaitingForRelease()
     return self.slow and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))
 end
 
+-- The big preview can draw over several frames, so it never freezes the game.
 function Preview:Render()
     self.pending = nil
-    local detail, started = self:Detail(), debugprofilestop()
-    self:Paint()
-    local cost = debugprofilestop() - started
+    if self.compact then
+        self.job = nil
+        self:Paint()
+        return
+    end
+    self.job, self.work, self.jobDetail = coroutine.create(function() self:Paint() end), 0, self:Detail()
+    self:Resume()
+end
+
+function Preview:Resume()
+    local job = self.job
+    self.sliceStart = debugprofilestop()
+    local ok, problem = coroutine.resume(job)
+    self.work = self.work + debugprofilestop() - self.sliceStart
+    if not ok then
+        self.job = nil
+        geterrorhandler()(problem)
+        return
+    end
+    if coroutine.status(job) ~= "dead" then
+        self.detailNote:SetText("Drawing...")
+        self.detailNote:Show()
+        return
+    end
+    self.job = nil
+    local cost = self.work
     -- On a slow PC, full outlines become simplified for this shape from this edge count up.
-    if detail == "hidden" and cost > SLOW_DRAW and self.plan then
+    if self.jobDetail == "hidden" and cost > SLOW_DRAW and self.plan and not self.held then
         self.slowFrom = { view = self.view, count = self:EdgeCount() }
     end
     self.slow = cost > SLOW_DRAW
     -- A slow draw also waits twice as long as it took.
     self.nextDraw = GetTime() + math.max(BUSY_INTERVAL, cost / 500)
+end
+
+function Preview:Pause()
+    if self.job and coroutine.running() == self.job and debugprofilestop() - self.sliceStart > FRAME_WORK then
+        coroutine.yield()
+    end
 end
 
 function Preview:View()
@@ -213,6 +259,7 @@ end
 function Preview:SetPlan(plan, points, view)
     local changed = view ~= self.view
     if (plan and plan.decorID) ~= (self.plan and self.plan.decorID) then self.framing = nil end
+    if changed then self.held = nil end
     self.plan, self.pointMode, self.view = plan, points, view
     if changed then self:ResetView() else self:Draw() end
 end
@@ -237,22 +284,29 @@ function Preview:SetQuality(quality)
     self:Draw()
 end
 
-function Preview:Paint()
+-- A picked level holds for this shape, even when it's big or slow.
+function Preview:ChooseQuality(quality)
+    self.quality, self.held, self.framing, self.slowFrom = quality, true, nil, nil
+    self:Draw()
+end
+
+function Preview:Clear()
     for _, line in ipairs(self.lines) do line:Hide() end
     for _, point in ipairs(self.points) do point:Hide() end
     self.originDot:Hide()
+end
+
+function Preview:Paint()
     local plan = self.plan
     self.offText:SetShown(plan ~= nil and self.quality == "off")
-    if not plan or self.quality == "off" then self.detailNote:Hide(); return end
+    local w, h = self.frame:GetWidth(), self.frame:GetHeight()
+    if not plan or self.quality == "off" or w < 32 or h < 32 then
+        self.detailNote:Hide()
+        self:Clear()
+        return
+    end
     local detail = self:Detail()
     local pointMode = detail == "points"
-    -- Say why a full preview looks simpler than usual.
-    local asked = self.quality == "full" and "hidden" or self.quality == "simplified" and "outlines" or "points"
-    local simpler = not self.compact and not self.pointMode and detail ~= asked
-    self.detailNote:SetText(pointMode and "Points preview" or "Simplified preview")
-    self.detailNote:SetShown(simpler)
-    local w, h = self.frame:GetWidth(), self.frame:GetHeight()
-    if w < 32 or h < 32 then return end
     local c, s = math.cos(self.yaw), math.sin(self.yaw)
     local cp, sp = math.cos(self.pitch), math.sin(self.pitch)
     -- Screen X and Y, and depth toward the viewer.
@@ -361,8 +415,29 @@ function Preview:Paint()
         end
     end
 
-    local colors = MHT.Theme.Colors
     local outlines = {}
+    if not pointMode then
+        for _, drawn in ipairs(shapes) do
+            if drawn.faces then
+                local vertices = {}
+                for i, p in ipairs(drawn) do
+                    local x, y = screen(p)
+                    vertices[i] = { x, y, p[3] * scale }
+                end
+                outlines[#outlines + 1] = { vertices = vertices, faces = drawn.faces, edges = drawn.edges,
+                    source = drawn.source, look = drawn.look, seeThrough = drawn.source }
+            end
+        end
+    end
+    local segments
+    if detail == "outlines" then
+        segments = MHT.HiddenLines.FrontEdges(outlines, w, h, extra)
+    else
+        segments = MHT.HiddenLines.Visible(outlines, w, h, extra, { pause = function() self:Pause() end })
+    end
+
+    self:Clear()
+    local colors = MHT.Theme.Colors
     if pointMode then
         for i, drawn in ipairs(shapes) do
             local point = self.points[i]
@@ -383,21 +458,14 @@ function Preview:Paint()
             point:SetPoint("CENTER", self.frame, "BOTTOMLEFT", x, y)
             point:Show()
         end
-    else
-        for _, drawn in ipairs(shapes) do
-            if drawn.faces then
-                local vertices = {}
-                for i, p in ipairs(drawn) do
-                    local x, y = screen(p)
-                    vertices[i] = { x, y, p[3] * scale }
-                end
-                outlines[#outlines + 1] = { vertices = vertices, faces = drawn.faces, edges = drawn.edges,
-                    source = drawn.source, look = drawn.look, seeThrough = drawn.source }
-            end
-        end
     end
-    local segments = detail == "outlines" and MHT.HiddenLines.FrontEdges(outlines, w, h, extra)
-        or MHT.HiddenLines.Visible(outlines, w, h, extra)
+    if not self.compact and not self.pointMode then
+        self.detailNote:SetText(pointMode and "Points, to keep the game fast" or "Simplified, to keep the game fast")
+        self.detailNote:SetShown(detail ~= LEVELS[self.quality])
+        if self.onDetail then self.onDetail(detail) end
+    else
+        self.detailNote:Hide()
+    end
     for index, segment in ipairs(segments) do
         local line = self.lines[index]
         if not line then

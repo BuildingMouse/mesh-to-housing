@@ -160,7 +160,9 @@ local function intersection(left, right)
     return a, b
 end
 
-function HiddenLines.Visible(shapes, width, height, lines)
+function HiddenLines.Visible(shapes, width, height, lines, options)
+    options = options or {}
+    local pause = options.pause or function() end
     local grid, items, columns = {}, {}, math.max(1, math.ceil(width / CELL))
     local rows = math.max(1, math.ceil(height / CELL))
     local function cells(x1, y1, x2, y2)
@@ -268,9 +270,14 @@ function HiddenLines.Visible(shapes, width, height, lines)
                 visible(shape.vertices[edge[1]], shape.vertices[edge[2]], shape)
             end
         end
+        pause()
     end
-    for _, line in ipairs(lines or {}) do visible(line.a, line.b, line.owner) end
+    for index, line in ipairs(lines or {}) do
+        visible(line.a, line.b, line.owner)
+        if index % 32 == 0 then pause() end
+    end
     for _, item in ipairs(items) do
+        pause()
         local low, high = { item.minX, item.minY, item.minZ }, { item.maxX, item.maxY, item.maxZ }
         for _, other in ipairs(candidates(low, high, item.owner)) do
             if other.order > item.order and other.minZ <= item.maxZ + EPSILON then
