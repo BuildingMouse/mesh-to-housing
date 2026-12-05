@@ -15,10 +15,13 @@ local SLOW_DRAW = 30
 -- Past these many outline edges, full quality drops hidden lines, then outlines.
 -- A box has 12, so these match 50 and 150 boxes.
 local HIDDEN_EDGES, OUTLINE_EDGES = 600, 1800
+local HIDDEN_PREVIEW_LINES, PREVIEW_LINES = 3000, 6000
 -- Milliseconds of drawing per frame. Longer draws go on in the next frame.
 local FRAME_WORK = 12
 local LEVELS = { full = "hidden", simplified = "outlines", points = "points" }
 local WORK = { hidden = 3, outlines = 2, points = 1 }
+local PREVIEW_LINE = {}
+local NO_EDGES = {}
 
 -- Each kind of plan starts from its own angle.
 local VIEWS = {
@@ -119,18 +122,27 @@ function Preview:FollowDrag()
     self:Draw()
 end
 
+-- Plans from copy strings can bring their own lines.
+function Preview:PreviewLines()
+    local plan = self.plan
+    -- During a build, item outlines show the progress.
+    if plan and plan.preview and not self.pointMode and #(self.itemLooks or NO_EDGES) == 0 then
+        return plan.preview.lines
+    end
+end
+
 -- "hidden" outlines, plain "outlines" where items show through each other, or "points".
 -- Big or slow shapes draw less, unless the player picked the level for this shape.
 function Preview:Detail()
     if self.pointMode then return "points" end
     local asked = LEVELS[self.quality] or "hidden"
     if self.held then return asked end
-    local count = self:EdgeCount()
+    local count, lines = self:EdgeCount(), self:PreviewLines()
     local slow = self.slowFrom and self.slowFrom.view == self.view and count >= self.slowFrom.count
     local auto = "hidden"
-    if count > OUTLINE_EDGES then
+    if count > (lines and PREVIEW_LINES or OUTLINE_EDGES) then
         auto = "points"
-    elseif slow or count > HIDDEN_EDGES then
+    elseif slow or count > (lines and HIDDEN_PREVIEW_LINES or HIDDEN_EDGES) then
         auto = "outlines"
     end
     return WORK[auto] < WORK[asked] and auto or asked
@@ -149,6 +161,8 @@ end
 function Preview:EdgeCount()
     local plan = self.plan
     if not plan then return 0 end
+    local lines = self:PreviewLines()
+    if lines then return #lines end
     if self.outlinePlan == plan and self.edgeCount then return self.edgeCount end
     local count, perItem = 0, {}
     for _, item in ipairs(plan.items) do
@@ -307,6 +321,7 @@ function Preview:Paint()
     end
     local detail = self:Detail()
     local pointMode = detail == "points"
+    local previewLines = not pointMode and self:PreviewLines()
     local c, s = math.cos(self.yaw), math.sin(self.yaw)
     local cp, sp = math.cos(self.pitch), math.sin(self.pitch)
     -- Screen X and Y, and depth toward the viewer.
@@ -347,8 +362,10 @@ function Preview:Paint()
             shapes[#shapes + 1] = { center = projected, source = item == source, look = looks[item], scale = item.scale }
         else
             for _, part in ipairs(self:Outlines(item)) do
+                -- With preview lines, items only hide what's behind them.
+                local edges = previewLines and item ~= source and NO_EDGES or part.edges
                 local drawn = { center = projected, source = item == source, look = looks[item], scale = item.scale,
-                    edges = part.edges, faces = part.faces }
+                    edges = edges, faces = part.faces }
                 for _, vertex in ipairs(part.vertices) do
                     local offset = MHT.Rotation.Apply(item.rotation,
                         { x = vertex.x * item.scale, y = vertex.y * item.scale, z = vertex.z * item.scale })
@@ -415,6 +432,11 @@ function Preview:Paint()
         end
     end
 
+    for index, line in ipairs(previewLines or NO_EDGES) do
+        extra[#extra + 1] = { a = toScreen(line[1]), b = toScreen(line[2]), owner = PREVIEW_LINE }
+        if index % 64 == 0 then self:Pause() end
+    end
+
     local outlines = {}
     if not pointMode then
         for _, drawn in ipairs(shapes) do
@@ -433,7 +455,9 @@ function Preview:Paint()
     if detail == "outlines" then
         segments = MHT.HiddenLines.FrontEdges(outlines, w, h, extra)
     else
-        segments = MHT.HiddenLines.Visible(outlines, w, h, extra, { pause = function() self:Pause() end })
+        local margin = previewLines and math.max(1.5, 2 * plan.preview.step * scale)
+        segments = MHT.HiddenLines.Visible(outlines, w, h, extra,
+            { margin = margin, pause = function() self:Pause() end })
     end
 
     self:Clear()
