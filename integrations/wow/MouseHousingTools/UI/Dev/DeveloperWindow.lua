@@ -7,12 +7,12 @@ MHT.DeveloperWindow = DeveloperWindow
 
 local LAYOUT_KEYS = { "windowX", "windowY", "windowWidth", "windowHeight", "compact", "compactX", "compactY",
     "compactWidth", "compactHeight", "sizedForBuild", "devX", "devY" }
-local MOTION_DEFAULTS = { rotate = MHT.Motion.StandardProfile.rotate, firstRotationAxis = 1 }
+local MOTION_DEFAULTS = { firstRotationAxis = 1 }
 
 local TAB_STATUS = {
     capture = "Select an item in Advanced mode, then Start to capture movement keys.",
     corners = "Run a named test, click the tile, then corners 1, 2, 3, 4. Restore the starting layout between cases.",
-    shift = "Deselect, press Start, then hover an item and keep still.",
+    speeds = "Speeds apply as soon as they change. Save speeds keeps them for dev mode.",
 }
 
 function DeveloperWindow.New(window)
@@ -26,6 +26,9 @@ function DeveloperWindow.New(window)
     uiState.calibration = uiState.calibration or {}
     uiState.calibration.measurements = uiState.calibration.measurements or {}
     if MHT.DEV_MODE then MHT.ItemProfiles.UseSaved(uiState.calibration.measurements) end
+    uiState.shiftTest = nil
+    uiState.speeds = uiState.speeds or {}
+    if MHT.DEV_MODE then MHT.Speeds.Apply(uiState.speeds.saved) end
     uiState.transformTest = uiState.transformTest or {}
     self.motionSettings = uiState.transformTest
     for key, value in pairs(MOTION_DEFAULTS) do
@@ -51,7 +54,7 @@ function DeveloperWindow.New(window)
         capture = UI.Button(frame, "Movement capture", 146, 46, 145, function() self:Open("capture") end),
         calibration = UI.Button(frame, "Calibrate", 299, 46, 120, function() self:Open("calibration") end),
         corners = UI.Button(frame, "Corner test", 427, 46, 120, function() self:Open("corners") end),
-        shift = UI.Button(frame, "Shift speed", 555, 46, 120, function() self:Open("shift") end),
+        speeds = UI.Button(frame, "Speeds", 555, 46, 120, function() self:Open("speeds") end),
     }
     UI.Rule(frame, 560, 810)
     self.status = UI.Muted(frame, "", 18, 576, 774)
@@ -82,12 +85,12 @@ function DeveloperWindow.New(window)
         if not self.calibration or not self.calibration:Busy() then self:SetStatus(message) end
         window:UpdateControls()
     end)
-    uiState.shiftTest = uiState.shiftTest or {}
-    self.shiftTest = MHT.ShiftSpeedTest.New(MHT.Housing, window.placement, function(message)
-        self:SetStatus(message)
+    self.speedTest = MHT.SpeedTest.New(MHT.Housing, window.placement, uiState.speeds, function(message)
+        if message then self:SetStatus(message) end
         window:UpdateControls()
     end)
-    self.shiftPanel = MHT.ShiftSpeedPanel.New(frame, uiState.shiftTest, function() self:StartShiftTest() end, finish)
+    self.speedPanel = MHT.SpeedPanel.New(frame, self.speedTest,
+        function(action, ...) self:StartSpeedTest(action, ...) end, finish)
     self.calibration = MHT.CalibrationPanel.New(frame, MHT.Housing, self.capture, uiState.calibration,
         function() self:StartCalibration() end, function(message)
             self:SetStatus(message)
@@ -109,7 +112,7 @@ end
 
 function DeveloperWindow:Busy()
     return self.capture:Busy() or self.calibration:Busy() or self.corners:Busy() or self.transform:Busy()
-        or self.shiftTest:Busy()
+        or self.speedTest:Busy()
 end
 
 function DeveloperWindow:Open(tab)
@@ -131,7 +134,7 @@ function DeveloperWindow:ShowTab()
     self.capture.frame:SetShown(tab == "capture")
     self.calibration.frame:SetShown(tab == "calibration")
     self.corners.frame:SetShown(tab == "corners")
-    self.shiftPanel.frame:SetShown(tab == "shift")
+    self.speedPanel.frame:SetShown(tab == "speeds")
     if tab == "corners" then self.corners:Refresh(true) end
 end
 
@@ -157,7 +160,7 @@ end
 
 function DeveloperWindow:UpdateControls(placementBusy, busy)
     local capturing, calibrating, cornering = self.capture:Busy(), self.calibration:Busy(), self.corners:Busy()
-    placementBusy = placementBusy or self.transform:Busy() or self.shiftTest:Busy()
+    placementBusy = placementBusy or self.transform:Busy() or self.speedTest:Busy()
     self.capture:SetBlocked(placementBusy or calibrating or cornering)
     self.calibration:SetBlocked(placementBusy or cornering or (capturing and not calibrating))
     self.corners:SetBlocked(placementBusy or calibrating or capturing)
@@ -170,7 +173,7 @@ function DeveloperWindow:UpdateControls(placementBusy, busy)
         button:SetSelected(self.testCase == id)
     end
     self.transformTest:SetBlocked(busy)
-    self.shiftPanel:SetBlocked(busy)
+    self.speedPanel:Refresh(busy)
     self.figures:SetBlocked(busy, self.window.placement:Ready())
     self.resizeTest:Refresh(busy)
 end
@@ -181,7 +184,8 @@ function DeveloperWindow:Update(elapsed)
     if self.calibration.resizePanel.controller:Busy() then self.resizeTest:Refresh(true) end
     self.corners:Update(elapsed)
     self.transform:Update(elapsed)
-    self.shiftTest:Update(elapsed)
+    self.speedTest:Update(elapsed)
+    self.speedPanel:Update(elapsed)
 end
 
 function DeveloperWindow:OnEvent(event, ...)
@@ -189,7 +193,7 @@ function DeveloperWindow:OnEvent(event, ...)
     self.calibration:OnEvent(event, ...)
     self.corners:OnEvent(event, ...)
     self.transform:OnEvent(event, ...)
-    self.shiftTest:OnEvent(event, ...)
+    self.speedTest:OnEvent(event, ...)
 end
 
 function DeveloperWindow:SetStatus(message)
@@ -205,8 +209,8 @@ end
 function DeveloperWindow:Stop(message)
     if self.transform:Busy() then
         self.transform:Abort(message)
-    elseif self.shiftTest:Busy() then
-        self.shiftTest:Abort(message)
+    elseif self.speedTest:Busy() then
+        self.speedTest:Abort(message)
     elseif self.corners:Busy() then
         self.corners:Abort(message)
     elseif self.calibration:Busy() then
@@ -233,9 +237,6 @@ end
 
 function DeveloperWindow:ValidMotionSettings()
     local s = self.motionSettings
-    if not MHT.Util.Finite(s.rotate) or s.rotate <= 0 or s.rotate > 3600 then
-        return false, "Rotation speed must be greater than 0 and at most 3600° / second."
-    end
     if s.firstRotationAxis ~= 1 and s.firstRotationAxis ~= 2 and s.firstRotationAxis ~= 3 then
         return false, "First cycled axis must be 1 (X), 2 (Y), or 3 (Z)."
     end
@@ -279,10 +280,10 @@ function DeveloperWindow:StartFigureTest()
     self:Run(placement.Prepare, abort, placement, plan)
 end
 
-function DeveloperWindow:StartShiftTest()
-    local test, parts = self.shiftTest, self.window.uiState.shiftTest.parts
-    if not self:CanStart(parts.turn.on) then return end
-    self:Run(test.Start, function(reason) test:Abort(reason) end, test, parts, self:MotionProfile())
+function DeveloperWindow:StartSpeedTest(action, ...)
+    if not self:CanStart(false) then return end
+    local test = self.speedTest
+    self:Run(test[action], function(reason) test:Abort(reason) end, test, ...)
 end
 
 function DeveloperWindow:StartCapture()
@@ -335,4 +336,5 @@ function DeveloperWindow:SetParent(parent)
     self.frame:SetFrameLevel((parent.GetFrameLevel and parent:GetFrameLevel() or 0) + 110)
     self.frame:SetShown(shown)
     self.capture:SetHousingParent(parent)
+    self.speedTest:SetHousingParent(parent)
 end

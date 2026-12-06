@@ -178,7 +178,7 @@ function API:PrecisionSubmode()
     return C_HousingExpertMode.GetPrecisionSubmode()
 end
 
-local function incrementKeys(name)
+function API:IncrementKeys(name)
     local action = "HOUSING_EXPERTDECORINCREMENT_" .. name:upper()
     local keys = { GetBindingKey(action) }
     if #keys == 0 and C_KeyBindings then
@@ -191,7 +191,7 @@ end
 function API:MovementBindings()
     local bindings = {}
     for _, axis in ipairs(MHT.MovementCapture.Axes) do
-        for _, name in ipairs({ axis.positive, axis.negative }) do bindings[name] = incrementKeys(name) end
+        for _, name in ipairs({ axis.positive, axis.negative }) do bindings[name] = self:IncrementKeys(name) end
     end
     return bindings
 end
@@ -201,7 +201,7 @@ function API:ItemKeys()
     local keys = {}
     for _, name in ipairs({ "Left", "Right", "Forward", "Back", "Up", "Down", "RotateLeft", "RotateRight",
         "ScaleUp", "ScaleDown" }) do
-        for _, key in ipairs(incrementKeys(name)) do keys[#keys + 1] = key end
+        for _, key in ipairs(self:IncrementKeys(name)) do keys[#keys + 1] = key end
     end
     return keys
 end

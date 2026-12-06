@@ -21,7 +21,7 @@ local ANSWER_TIMEOUT = 3
 local unanswered, lastSelection = 0, nil
 
 -- Measured editor speeds: units, scale or degrees per second.
-Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow = 0.195, shrink = 0.195,
+Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow = 0.2, shrink = 0.2,
                            rotate = 45, firstRotationAxis = 1 }
 
 -- How many times faster each kind of edit goes while the player holds Shift, measured in game.
