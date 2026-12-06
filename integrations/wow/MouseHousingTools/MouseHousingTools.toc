@@ -55,6 +55,7 @@ Dev\CornerTest.lua
 Dev\Calibration.lua
 Dev\ResizeCalibration.lua
 Dev\InputLog.lua
+Dev\TimingLog.lua
 Dev\ShiftSpeedTest.lua
 #@end-do-not-package@
 UI\Theme.lua
