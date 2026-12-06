@@ -13,9 +13,8 @@ local SHORTEST = 0.008
 -- Shift changing while keys are down costs up to a frame at the wrong speed, so too many changes are reported.
 local FLIPS, FLIP_SECONDS = 3, 10
 -- WoW saves an item once it has been still for half a second, and keys pressed soon after a save lose part of
--- their move. The save a reset causes settles quicker than WoW's own.
-local SAVE_AT, SAVE_WAIT = 0.5, 1
-local RESET_SETTLE, OWN_SETTLE = 0.3, 0.75
+-- their move.
+local SAVE_AT, SAVE_WAIT, SETTLE = 0.5, 1, 0.75
 -- The first key also waits for the server to answer the selection, though not forever.
 local ANSWER_TIMEOUT = 3
 local unanswered, lastSelection = 0, nil
@@ -47,7 +46,7 @@ function Motion.Phases(edit, profile)
             controls[1] = { name = growing and "ScaleUp" or "ScaleDown",
                             duration = math.abs(edit.scale - 1) / profile[growing and "grow" or "shrink"] }
         end
-        resizing = { mode = "Scale", label = "Resizing", reset = true, controls = controls }
+        resizing = { mode = "Scale", label = "Resizing", controls = controls }
     end
     local result = { translation }
     if resizing then result[2] = resizing end
@@ -121,7 +120,7 @@ function Motion:Begin(queue, guid, done, onPhase)
     self:Stop()
     self.queue, self.guid, self.done, self.onPhase = queue, guid, done, onPhase
     self.submode, self.rotationAxis = nil, nil
-    self.still, self.savedAt, self.ownSave, self.resetAt = nil, nil, nil, nil
+    self.still, self.savedAt = nil, nil
 end
 
 -- Placing a copy in Basic mode never gets an answer, so only Advanced mode counts.
@@ -140,21 +139,19 @@ function Motion.WaitingForSelection()
     return unanswered > 0
 end
 
--- WoW saved the moving item, after a reset or by itself.
+-- WoW saved the moving item by itself.
 function Motion:NoteSaved(guid)
-    if self.queue and guid == self.guid and not next(self.active) then
-        self.savedAt, self.ownSave = clock(), self.resetAt ~= clock()
-    end
+    if self.queue and guid == self.guid and not next(self.active) then self.savedAt = clock() end
 end
 
-function Motion:SettleTime(own)
-    return own and OWN_SETTLE + math.min(ping(), ANSWER_TIMEOUT) or RESET_SETTLE
+function Motion:SettleTime()
+    return SETTLE + math.min(ping(), ANSWER_TIMEOUT)
 end
 
 function Motion:WaitingForSave(elapsed)
-    if self.savedAt and clock() - self.savedAt < self:SettleTime(self.ownSave) then return true end
-    -- A key started in the frames just before WoW's own save lands would lose its start, so wait for the save.
-    return self.still ~= nil and not self.ownSave and self.still + 2 * elapsed >= SAVE_AT and self.still < SAVE_WAIT
+    if self.savedAt and clock() - self.savedAt < self:SettleTime() then return true end
+    -- A key started in the frames just before the save lands would lose its start, so wait for the save.
+    return self.still ~= nil and not self.savedAt and self.still + 2 * elapsed >= SAVE_AT and self.still < SAVE_WAIT
 end
 
 function Motion:Checkpoint()
@@ -163,7 +160,6 @@ function Motion:Checkpoint()
     if self.submode then
         local first = Motion.StandardProfile.firstRotationAxis
         queue[1] = { mode = self.submode, label = "Resuming", controls = {},
-            reset = self.phase and self.phase.reset and not self.phase.resetDone or nil,
             cycles = self.submode == "Rotate" and self.rotationAxis and (self.rotationAxis - first) % 3 + 1 or 0 }
     end
     if self.phase then
@@ -262,13 +258,6 @@ function Motion:Update(elapsed)
     end
     if self.phase.setup then
         if not self:SubmodeReady() then self:WaitForSubmode(elapsed); return end
-        if self.phase.reset and not self.phase.resetDone then
-            -- Reset acts on the active submode: resetting before Scale is active would undo the move.
-            self.phase.resetDone, self.resetAt = true, clock()
-            self.api:ResetSubmode()
-            if not self.queue then return end
-            if not self:SubmodeReady() then self:WaitForSubmode(elapsed); return end
-        end
         self.phase.setup = nil
         for _ = 1, self.phase.cycles or 0 do
             self.rotationAxis = self.rotationAxis and self.rotationAxis % 3 + 1 or Motion.StandardProfile.firstRotationAxis
@@ -286,7 +275,7 @@ function Motion:Update(elapsed)
         if not self:SubmodeReady() then self:WaitForSubmode(elapsed); return end
         if #self.phase.controls > 0 and (Motion.WaitingForSelection() or self:WaitingForSave(elapsed)) then return end
         self.phase.wait = nil
-        self.savedAt, self.ownSave, self.resetAt = nil, nil, nil
+        self.savedAt = nil
         local shift = IsShiftKeyDown() and true or false
         for _, control in ipairs(self.phase.controls) do
             -- A press lasts at least a frame, so one under half a frame is closer to the mark if skipped.

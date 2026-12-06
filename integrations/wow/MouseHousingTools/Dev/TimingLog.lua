@@ -181,15 +181,14 @@ end)
 wrap(Motion, "NoteSaved", function(self, guid)
     record("noted save", { guid = guid, still = self.still, index = buildIndex() })
 end)
-local function settleOverrides()
+local function settleOverride()
     local settle = MouseHousingToolsDB and MouseHousingToolsDB.devSettle
-    return type(settle) == "table" and settle or nil
+    return type(settle) == "number" and settle or nil
 end
 
 local settleTime = Motion.SettleTime
-function Motion:SettleTime(own)
-    local settle = settleOverrides()
-    return settle and settle[own and "own" or "reset"] or settleTime(self, own)
+function Motion:SettleTime()
+    return settleOverride() or settleTime(self)
 end
 
 -- One record per wait, from when it starts to when the key goes down.
@@ -203,9 +202,8 @@ function Motion:WaitingForSave(elapsed)
         saveWaits[self] = nil
         if on then
             local entry = record("save wait", { waited = now() - wait.started, stillBefore = wait.still,
-                still = self.still, own = self.ownSave, index = buildIndex() })
-            say(string.format("waited %.3fs for a save to settle (%s), %d fps", entry.waited,
-                self.ownSave and "WoW's own" or "after a reset", math.floor(entry.fps or 0)))
+                still = self.still, index = buildIndex() })
+            say(string.format("waited %.3fs for a save to settle, %d fps", entry.waited, math.floor(entry.fps or 0)))
         end
     end
     return waiting
@@ -231,9 +229,6 @@ end)
 -- Editor calls
 
 wrap(API, "PrepareSubmode", function(_, mode) record("submode request", { mode = mode }) end)
-wrap(API, "ResetSubmode", function()
-    record("reset", { submode = C_HousingExpertMode.GetPrecisionSubmode(), info = selectedInfo() })
-end)
 wrap(API, "CycleRotationAxis", function() record("axis") end)
 wrap(API, "Cancel", function() record("cancel", { info = selectedInfo() }) end)
 wrap(API, "UsePlacementSettings", function() record("settings", { use = "placement" }) end)
@@ -479,19 +474,16 @@ local function saveCVars()
     say(string.format("saved %d housing console variables. /reload to write them.", count))
 end
 
-local function setSettle(kind, typed)
+local function setSettle(typed)
     MouseHousingToolsDB = MouseHousingToolsDB or {}
-    local settle = settleOverrides() or {}
-    kind = string.lower(kind or "")
     local seconds = tonumber(typed)
     local off = string.lower(typed or "") == "off"
-    if kind ~= "" and (kind ~= "reset" and kind ~= "own" or not (off or seconds and seconds >= 0)) then
-        return say("Use /mhttiming settle <reset|own> <seconds|off>.")
+    if typed and typed ~= "" and not (off or seconds and seconds >= 0) then
+        return say("Use /mhttiming settle <seconds|off>.")
     end
-    if kind ~= "" then settle[kind] = seconds end
-    MouseHousingToolsDB.devSettle = next(settle) and settle or nil
-    local function show(name) return settle[name] and string.format("%.2fs", settle[name]) or "normal" end
-    say(string.format("wait after a reset's save: %s, after WoW's own save: %s.", show("reset"), show("own")))
+    if typed and typed ~= "" then MouseHousingToolsDB.devSettle = seconds end
+    local settle = settleOverride()
+    say("wait after a save: " .. (settle and string.format("%.2fs", settle) or "normal") .. ".")
 end
 
 SLASH_MOUSEHOUSINGTOOLSTIMING1 = "/mhttiming"
@@ -501,7 +493,7 @@ SlashCmdList.MOUSEHOUSINGTOOLSTIMING = function(message)
     command = string.lower(command or "")
     if command == "functions" then return saveAPI() end
     if command == "cvars" then return saveCVars() end
-    if command == "settle" then return setSettle(a, b) end
+    if command == "settle" then return setSettle(a) end
     if command == "tap" or command == "hold" or command == "savedelay" then
         if not on then return say("Turn the log on first with /mhttiming.") end
         return startTest(command, a, b, c)

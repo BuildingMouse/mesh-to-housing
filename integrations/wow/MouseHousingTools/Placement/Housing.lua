@@ -162,10 +162,6 @@ function API:InSubmode(mode)
     return C_HousingExpertMode.GetPrecisionSubmode() == Enum.HousingPrecisionSubmode[mode]
 end
 
-function API:ResetSubmode()
-    C_HousingExpertMode.ResetPrecisionChanges(true)
-end
-
 function API:Increment(name, active)
     C_HousingExpertMode.SetPrecisionIncrementingActive(Enum.HousingIncrementType[name], active)
 end
