@@ -181,19 +181,36 @@ end)
 wrap(Motion, "NoteSaved", function(self, guid)
     record("noted save", { guid = guid, still = self.still, index = buildIndex() })
 end)
-local settleTime = Motion.SettleTime
-function Motion:SettleTime()
-    return MouseHousingToolsDB and MouseHousingToolsDB.devSettle or settleTime(self)
+local function settleOverrides()
+    local settle = MouseHousingToolsDB and MouseHousingToolsDB.devSettle
+    return type(settle) == "table" and settle or nil
 end
-local waitingForSave = Motion.WaitingForSave
-function Motion:WaitingForSave()
-    local waiting = waitingForSave(self)
-    if on and waiting then
-        record("save wait", { still = self.still, savedAt = self.savedAt, settle = self:SettleTime(),
-            index = buildIndex() })
+
+local settleTime = Motion.SettleTime
+function Motion:SettleTime(own)
+    local settle = settleOverrides()
+    return settle and settle[own and "own" or "reset"] or settleTime(self, own)
+end
+
+-- One record per wait, from when it starts to when the key goes down.
+local waitingForSave, saveWaits = Motion.WaitingForSave, setmetatable({}, { __mode = "k" })
+function Motion:WaitingForSave(elapsed)
+    local waiting = waitingForSave(self, elapsed)
+    local wait = saveWaits[self]
+    if on and waiting and not wait then
+        saveWaits[self] = { started = now(), still = self.still }
+    elseif not waiting and wait then
+        saveWaits[self] = nil
+        if on then
+            local entry = record("save wait", { waited = now() - wait.started, stillBefore = wait.still,
+                still = self.still, own = self.ownSave, index = buildIndex() })
+            say(string.format("waited %.3fs for a save to settle (%s), %d fps", entry.waited,
+                self.ownSave and "WoW's own" or "after a reset", math.floor(entry.fps or 0)))
+        end
     end
     return waiting
 end
+wrap(Motion, "Begin", function(self) saveWaits[self] = nil end)
 local waitingForSelection, selectionWait = Motion.WaitingForSelection, nil
 function Motion.WaitingForSelection()
     local waiting = waitingForSelection()
@@ -462,19 +479,19 @@ local function saveCVars()
     say(string.format("saved %d housing console variables. /reload to write them.", count))
 end
 
-local function setSettle(typed)
+local function setSettle(kind, typed)
     MouseHousingToolsDB = MouseHousingToolsDB or {}
+    local settle = settleOverrides() or {}
+    kind = string.lower(kind or "")
     local seconds = tonumber(typed)
-    if typed and string.lower(typed) == "off" then
-        MouseHousingToolsDB.devSettle = nil
-    elseif seconds and seconds >= 0 then
-        MouseHousingToolsDB.devSettle = seconds
-    elseif typed then
-        return say("Use /mhttiming settle <seconds> or /mhttiming settle off.")
+    local off = string.lower(typed or "") == "off"
+    if kind ~= "" and (kind ~= "reset" and kind ~= "own" or not (off or seconds and seconds >= 0)) then
+        return say("Use /mhttiming settle <reset|own> <seconds|off>.")
     end
-    local settle = MouseHousingToolsDB.devSettle
-    say(settle and string.format("after WoW saves an item, the next key waits %.2fs.", settle)
-        or "the wait after a save is back to normal.")
+    if kind ~= "" then settle[kind] = seconds end
+    MouseHousingToolsDB.devSettle = next(settle) and settle or nil
+    local function show(name) return settle[name] and string.format("%.2fs", settle[name]) or "normal" end
+    say(string.format("wait after a reset's save: %s, after WoW's own save: %s.", show("reset"), show("own")))
 end
 
 SLASH_MOUSEHOUSINGTOOLSTIMING1 = "/mhttiming"
@@ -484,7 +501,7 @@ SlashCmdList.MOUSEHOUSINGTOOLSTIMING = function(message)
     command = string.lower(command or "")
     if command == "functions" then return saveAPI() end
     if command == "cvars" then return saveCVars() end
-    if command == "settle" then return setSettle(a) end
+    if command == "settle" then return setSettle(a, b) end
     if command == "tap" or command == "hold" or command == "savedelay" then
         if not on then return say("Turn the log on first with /mhttiming.") end
         return startTest(command, a, b, c)
