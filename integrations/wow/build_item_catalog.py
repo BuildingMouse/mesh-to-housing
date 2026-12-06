@@ -219,10 +219,13 @@ def lua_entry(entry):
     dimensions = [float(format(v, '.4g')) for v in (depth, width, height)]
     parts = [{'vertices': [[y, -x, z] for x, y, z in part['vertices']], 'faces': part['faces']}
              for part in entry['parts']]
-    return {'dimensions': dimensions, 'parts': [lua_part(p) for p in parts]}
+    # The game resizes an item around its model's origin. It's stored from the middle of the box.
+    x, y, z = entry['modelCenter']
+    origin = [short(-y), short(x), short(-z)]
+    return {'dimensions': dimensions, 'origin': origin, 'parts': [lua_part(p) for p in parts]}
 
 def packed(entry):
-    fields = [' '.join(lua(v) for v in entry['dimensions'])]
+    fields = [' '.join(lua(v) for v in [*entry['dimensions'], *entry['origin']])]
     for part in entry['parts']:
         if 'box' in part:
             fields.append(' '.join(lua(v) for v in part['box']))

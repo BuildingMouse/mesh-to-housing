@@ -15,7 +15,7 @@ function Panel.New(parent, controller, settings, copySettings, start, finish, no
     self.workflow = UI.Check(self.frame, "Move copies aside", 18, 225, copySettings.workflow == "aside",
         function(checked) copySettings.workflow = checked and "aside" or "double" end)
     UI.Text(self.frame,
-        "Start with two fresh copies at 100%. Confirm they overlap, then select each copy. Both resize to the chosen size and meet at opposite corners. Saved dimensions and a saved resize pivot are required.",
+        "Start with two fresh copies at 100%. Confirm they overlap, then select each copy. Both resize to the chosen size and meet at opposite corners.",
         18, 280, 260)
     UI.Text(self.frame, "This checks scaled size and relative placement. Use the 50% calibration test to check the resize pivot.", 302, 510, 490)
     self.next = UI.Button(self.frame, "Copies overlap", 18, 445, 245, function()

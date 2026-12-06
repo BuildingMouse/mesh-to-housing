@@ -12,6 +12,7 @@ local SAVE_TIMEOUT = 10
 -- A capture with Shift held for only part of it can't tell either speed.
 local MIXED = 0.05
 local SCALE_KEYS = { ScaleUp = 1, ScaleDown = -1 }
+local LOG_KEEP = 100
 
 local function round(value, step)
     return math.floor(value * step + 0.5) / step
@@ -173,6 +174,29 @@ function Test:ResultLines()
     return results.title, lines
 end
 
+-- Each finished run goes to MouseHousingToolsDB.devSpeedLog, which WoW writes on /reload.
+function Test:Log(message)
+    local title, lines = self:ResultLines()
+    local entries = {}
+    for _, entry in ipairs(self.results.entries) do
+        local keys = {}
+        for _, pressed in ipairs(entry.keys or {}) do
+            local planned, counted, unit = MHT.KeyTally.Amounts(pressed.name, pressed.key)
+            local key = MHT.Util.Copy(pressed.key)
+            key.name, key.wanted, key.got, key.unit, key.fps = pressed.name, planned, counted, unit,
+                MHT.KeyTally.FPS(pressed.key)
+            keys[#keys + 1] = key
+        end
+        entries[#entries + 1] = { label = entry.label, text = entry.text, keys = keys }
+    end
+    MouseHousingToolsDB = MouseHousingToolsDB or {}
+    local log = MouseHousingToolsDB.devSpeedLog or {}
+    MouseHousingToolsDB.devSpeedLog = log
+    log[#log + 1] = { time = date("%Y-%m-%d %H:%M:%S"), title = title, lines = lines, message = message,
+        speeds = MHT.Util.Copy(self.trial), settings = MHT.Util.Copy(self.settings), entries = entries }
+    while #log > LOG_KEEP do table.remove(log, 1) end
+end
+
 function Test.FrameText()
     local fps = GetFramerate and GetFramerate() or 0
     if fps <= 0 then return "" end
@@ -237,6 +261,7 @@ function Test:Captured(part, length, unit, seconds, plain, shifted)
         self:SetSpeed(part, "speed", speed)
     end
     self:BeginResults(part == "move" and "Move capture" or "Turn capture", { { text = text } })
+    self:Log(text)
     self:SetState("idle", text .. " Test it, then Save speeds.")
 end
 
@@ -377,6 +402,7 @@ function Test:UpdatePlacement()
     if self.state == "building" then
         if not placement:HasSession() then
             self:Unwatch()
+            self:Log(placement.status)
             self:SetState("idle")
         end
     elseif placement:Ready() then
@@ -415,6 +441,7 @@ function Test:Update(elapsed)
         end
     elseif state == "moving" and not mover:Busy() then
         self:Unwatch()
+        self:Log(self.moverMessage)
         self:SetState("idle", self.moverMessage == "Item moved."
             and "Done. Check the item ends at the other end of the tiles." or self.moverMessage)
     elseif state == "turncapture" then
@@ -456,6 +483,7 @@ function Test:OnEvent(event, ...)
         elseif not guid or guid == self.guid then
             self:Unwatch()
             self.guid = nil
+            self:Log("Turn saved.")
             self:SetState("idle", "Done. Check the copy lines up with the other one again.")
         end
     end

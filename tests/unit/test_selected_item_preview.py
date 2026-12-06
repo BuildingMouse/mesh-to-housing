@@ -14,7 +14,7 @@ def harness():
     for path in ('Util.lua', 'Geometry/Rotation.lua', 'Geometry/Plan.lua', 'Geometry/HiddenLines.lua',
                  'Shapes/Layout.lua', 'Shapes/Stairs.lua', 'Shapes/Arch.lua', 'Shapes/Circle.lua',
                  'Shapes/Dome.lua', 'Shapes/Cone.lua', 'Shapes/Tree.lua', 'Items/ItemProfiles.lua',
-                 'Items/RotationAxes.lua', 'Items/BuildingBlocks.lua', 'Items/ResizeModes.lua', 'Items/ItemCatalog.lua',
+                 'Items/RotationAxes.lua', 'Items/BuildingBlocks.lua', 'Items/ItemCatalog.lua',
                  'UI/Tabs/ShapePanel.lua', 'UI/Window.lua', 'UI/Preview.lua'):
         lua.execute((ADDON / path).read_text(), 'MHT', state)
     h = lua.execute('''
@@ -100,7 +100,7 @@ def test_missing_selection_unknown_items_and_locked_builds_keep_the_current_prev
     assert window['uiState']['shapeItemID'] is None
 
 
-def test_computed_outlines_keep_parts_separate_and_scale_to_calibrated_dimensions(harness):
+def test_computed_outlines_keep_parts_separate_and_scale_to_the_item_size(harness):
     lua, h = harness
     profiles = h['m']['ItemProfiles']
     chair = h['m']['ItemCatalog'][11160]
@@ -113,7 +113,7 @@ def test_computed_outlines_keep_parts_separate_and_scale_to_calibrated_dimension
     size = tile['dimensions']
     assert max(v['x'] for v in vertices.values()) == size[1] / 2
     assert max(v['z'] for v in vertices.values()) == size[3] / 2
-    assert size[3] != tile['geometry']['dimensions'][3]
+    assert size[3] == tile['geometry']['dimensions'][3]
     fallback = profiles['Outlines'](lua.table(dimensions=lua.table_from([2, 3, 4])))
     assert len(fallback) == 1
     assert len(fallback[1]['edges']) == 12

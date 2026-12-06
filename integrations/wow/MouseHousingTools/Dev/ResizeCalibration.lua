@@ -107,9 +107,6 @@ function Resize:PrepareSource(source)
     self.dimensions = dimensions
     self.lift = dimensions[3] * (self.mode == "corners" and math.max(1, self.scale) or 1)
     if self.mode == "corners" then
-        if not MHT.ItemProfiles.Logged(source.decorID).resizePivot then
-            return nil, "Save a resize pivot for this item before the corner test."
-        end
         self.pivot = MHT.ItemProfiles.Calibration(source.decorID).resizePivot
     end
     return true

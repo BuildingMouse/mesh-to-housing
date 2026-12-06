@@ -17,7 +17,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0.8, z = 0.17 },
             z = { x = 0.8, y = 0.8, z = 0 },
         },
-        resizePivot = { x = -1, y = -1, z = -0.2 },
         rotationAxes = { x = { axis = "y", sign = -1 }, y = { axis = "x", sign = 1 }, z = { axis = "z", sign = 1 } },
     },
     [23554] = {
@@ -27,7 +26,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 1.6, z = 0.17 },
             z = { x = 1.6, y = 1.6, z = 0 },
         },
-        resizePivot = { x = -2, y = -2, z = -0.2 },
     },
     [23707] = {
         name = "Small Wooden Wall Tile",
@@ -36,7 +34,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0.155, z = 0.8 },
             z = { x = 0.8, y = 0.155, z = 0 },
         },
-        resizePivot = { x = -0.9923, y = -0.2511, z = -0.9748 },
     },
     [23708] = {
         name = "Large Wooden Wall Tile",
@@ -45,7 +42,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0.155, z = 1.6 },
             z = { x = 1.6, y = 0.2, z = 0 },
         },
-        resizePivot = { x = -1.9845, y = -0.2511, z = -1.9499 },
     },
 
     -- Columns
@@ -56,7 +52,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0, z = 1.4333 },
             z = { x = 0, y = 0, z = 0 },
         },
-        resizePivot = { x = 0, y = 0, z = -1.8 },
     },
     [23558] = {
         name = "Short Round Wooden Column",
@@ -65,7 +60,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0, z = 0.7167 },
             z = { x = 0, y = 0, z = 0 },
         },
-        resizePivot = { x = 0, y = 0, z = -0.9 },
     },
     [23559] = {
         name = "Short Square Wooden Column",
@@ -74,7 +68,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0, z = 0.7167 },
             z = { x = 0, y = 0, z = 0 },
         },
-        resizePivot = { x = 0, y = 0, z = -0.9 },
     },
     [23560] = {
         name = "Tall Square Wooden Column",
@@ -83,7 +76,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0, z = 1.4333 },
             z = { x = 0, y = 0, z = 0 },
         },
-        resizePivot = { x = 0, y = 0, z = -1.8 },
     },
 
     -- Stairs
@@ -94,7 +86,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 1.2755, z = 0.9576 },
             z = { x = 0, y = 1.2755, z = 0 },
         },
-        resizePivot = { x = 0, y = -0.6425, z = -1.0168 },
     },
     -- The counterspiral stairs (not in the addon yet) turn and resize like these. Only their steps differ.
     [23710] = {
@@ -104,7 +95,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0, z = 1.853 },
             z = { x = 1.125, y = 0, z = 0 },
         },
-        resizePivot = { x = -1.9677, y = 0.0216, z = -1.8485 },
     },
 
     -- Half-tiles
@@ -115,7 +105,6 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 0.8, z = 0.17 },
             z = { x = 0.8, y = 0.8, z = 0 },
         },
-        resizePivot = { x = -1, y = -1, z = -0.2 },
     },
     [23556] = {
         name = "Large Triangular Wooden Tile",
@@ -124,6 +113,5 @@ MHT.BuildingBlocks = {
             y = { x = 0, y = 1.6, z = 0.17 },
             z = { x = 1.6, y = 1.6, z = 0 },
         },
-        resizePivot = { x = -2, y = -2, z = -0.2 },
     },
 }

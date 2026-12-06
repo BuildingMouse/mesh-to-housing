@@ -26,7 +26,7 @@ def load_catalog():
     runtime = LuaRuntime(unpack_returned_tuples=True)
     state = runtime.table()
     for name in ('Util.lua', 'Items/ItemProfiles.lua', 'Items/RotationAxes.lua',
-                 'Items/BuildingBlocks.lua', 'Items/ResizeModes.lua', 'Items/ItemCatalog.lua'):
+                 'Items/BuildingBlocks.lua', 'Items/ItemCatalog.lua'):
         runtime.execute((ADDON / name).read_text(), 'MouseHousingTools', state)
     return runtime, state
 
@@ -43,7 +43,7 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
                 'z': {'x': .8, 'y': .8, 'z': 0}}
     for ring, coordinates in expected.items():
         assert dict(profile['pivots'][ring].items()) == coordinates
-    assert dict(profile['resizePivot'].items()) == {'x': -1, 'y': -1, 'z': -.2}
+    assert dict(profile['resizePivot'].items()) == {'x': -1.0027, 'y': -1.0027, 'z': -.2245}
     assert dict(profile['rotationAxes']['x'].items()) == {'axis': 'y', 'sign': -1}
     assert dict(profile['rotationAxes']['y'].items()) == {'axis': 'x', 'sign': 1}
     assert dict(profile['rotationAxes']['z'].items()) == {'axis': 'z', 'sign': 1}
@@ -61,27 +61,19 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
     assert runtime.eval('function(m) return m.ItemCatalog[23553] == m.BuildingBlocks[23553] end')(state)
 
 
-def test_unlogged_items_resize_from_the_side_they_hang_or_stand_on():
+def test_items_resize_around_their_model_origin():
     _, state = load_catalog()
     profiles = state['ItemProfiles']
     pivot = lambda decor_id: dict(profiles.ResizePivot(decor_id).items())
     size = lambda decor_id: list(state['ItemCatalog'][decor_id]['dimensions'].values())
-    modes = {494: 'floor', 388: 'wall', 5131: 'wall', 726: 'ceiling', 1455: 'ceiling', 26939: 'ceiling', 26937: 'side', 7700: 'middle', 1462: 'top-left', 1488: 'wall', 389: 'floor', 1748: 'floor', 10778: 'floor'}
-    assert {decor_id: profiles.ResizeMode(decor_id) for decor_id in modes} == modes
-    assert pivot(494) == {'x': 0, 'y': 0, 'z': -size(494)[2] / 2}
-    assert pivot(388) == {'x': 0, 'y': size(388)[1] / 2, 'z': 0}
-    assert pivot(726) == {'x': 0, 'y': 0, 'z': size(726)[2] / 2}
-    assert pivot(26937) == {'x': -size(26937)[0] / 2, 'y': 0, 'z': 0}
-    assert pivot(1462) == {'x': -size(1462)[0] / 2, 'y': 0, 'z': size(1462)[2] / 2}
-    assert pivot(7700) == {'x': 0, 'y': 0, 'z': 0}
-    assert pivot(11892) == {'x': 0, 'y': 0, 'z': pytest.approx(-.55 * size(11892)[2])}
-    assert pivot(8917) == {'x': 0, 'y': 0, 'z': pytest.approx(.33 * size(8917)[2])}
-    assert pivot(23553) == {'x': -1, 'y': -1, 'z': -.2}
+    # Measured in game: the Dalaran Post below its bottom, the chandelier near its top, the tapestry at its top.
+    assert pivot(11892)['z'] == pytest.approx(-.57 * size(11892)[2], abs=.01 * size(11892)[2])
+    assert pivot(8917)['z'] == pytest.approx(.37 * size(8917)[2], abs=.01 * size(8917)[2])
+    assert pivot(15749)['z'] == pytest.approx(.48 * size(15749)[2], abs=.01 * size(15749)[2])
+    assert pivot(23553) == {'x': -1.0027, 'y': -1.0027, 'z': -.2245}
+    assert pivot(23557) == {'x': 0, 'y': 0, 'z': -1.8}
     assert dict(profiles.Calibration(388)['resizePivot'].items()) == pivot(388)
     assert pivot(999999) == {'x': 0, 'y': 0, 'z': 0}
-    assert all(state['ItemGeometry']['items'][decor_id] for decor_id in state['ResizeModes'].keys())
-    named = {mode for mode in state['ResizeModes'].values() if lua_type(mode) != 'table'}
-    assert named == {'wall', 'ceiling', 'side', 'middle', 'top-left'}
 
 
 def test_building_blocks_are_grouped_before_furniture():
@@ -305,7 +297,7 @@ def test_effect_filter_changes_invalidate_cache_and_restore_matching_source_mesh
 def test_lua_output_keeps_only_what_the_addon_reads_and_writes_boxes_as_corners():
     entry = {'name': 'Test box', **MeshApproximator().approximate(trimesh.creation.box((4, 3, 2)))}
     written = builder.lua_entry(entry)
-    assert set(written) == {'dimensions', 'parts'}
+    assert set(written) == {'dimensions', 'origin', 'parts'}
     assert builder.lua_entry({**entry, 'dimensions': [4.074892, 4.184e-05, 1]})['dimensions'] == [4.184e-05, 4.075, 1]
     assert written['parts'] == [{'box': [-.5, -.5, -.5, .5, .5, .5]}]
     turned = np.asarray(entry['parts'][0]['vertices']) @ trimesh.transformations.rotation_matrix(.3, [0, 0, 1])[:3, :3].T
@@ -316,13 +308,14 @@ def test_lua_output_keeps_only_what_the_addon_reads_and_writes_boxes_as_corners(
 
 def test_items_turn_from_facing_plus_x_to_facing_minus_y():
     # A wide, shallow item whose front half is a low step along +X, the way WoW models face.
-    entry = {'dimensions': [1, 2, 3], 'parts': [
+    entry = {'dimensions': [1, 2, 3], 'modelCenter': [.1, .2, .3], 'parts': [
         {'vertices': [[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)],
          'faces': [[1, 2, 4, 3]]},
         {'vertices': [[x, y, z] for x in (.25, .5) for y in (-.5, .5) for z in (-.5, 0)],
          'faces': [[1, 2, 4, 3]]}]}
     written = builder.lua_entry(entry)
     assert written['dimensions'] == [2, 1, 3], 'Width and depth swap'
+    assert written['origin'] == [-.2, .1, -.3], 'The origin turns with the item and is seen from the middle'
     assert written['parts'][0] == {'box': [-.5, -.5, -.5, .5, .5, .5]}
     assert written['parts'][1] == {'box': [-.5, -.5, -.5, .5, -.25, 0]}, 'The front ends up toward -Y'
 
@@ -345,8 +338,9 @@ def test_packed_items_unpack_to_the_same_size_and_parts():
     box = MeshApproximator().approximate(trimesh.creation.box((4, 3, 2)))['parts'][0]
     turned = np.asarray(box['vertices']) @ trimesh.transformations.rotation_matrix(.3, [0, 0, 1])[:3, :3].T / 3
     turned_part = builder.lua_part({'vertices': turned.tolist(), 'faces': box['faces']})
-    expected = {'dimensions': [4.075, 4.184e-05, 1], 'parts': [turned_part, {'box': [-.5, -.5, -.5, .5, .25, .5]}]}
-    geometry = state['ItemProfiles']['Unpack'](builder.packed(expected))
+    expected = {'dimensions': [4.075, 4.184e-05, 1], 'origin': {'x': 0, 'y': -.5, 'z': 1.25},
+                'parts': [turned_part, {'box': [-.5, -.5, -.5, .5, .25, .5]}]}
+    geometry = state['ItemProfiles']['Unpack'](builder.packed({**expected, 'origin': [0, -.5, 1.25]}))
 
     def plain(value):
         if lua_type(value) == 'table':

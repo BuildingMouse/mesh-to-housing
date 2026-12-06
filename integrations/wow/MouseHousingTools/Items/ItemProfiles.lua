@@ -48,29 +48,10 @@ function ItemProfiles.AsideStep(decorID)
     return { x = step.x or 0, y = step.y or 0, z = step.z or 0 }
 end
 
--- Where each mode resizes from, as shares of the item's size. The back of an
--- item is its +y side, and its left is -x as seen from the front.
-local RESIZE_MODES = {
-    floor = { 0, 0, -0.5 },
-    wall = { 0, 0.5, 0 },
-    ceiling = { 0, 0, 0.5 },
-    side = { -0.5, 0, 0 },
-    ["top-left"] = { -0.5, 0, 0.5 },
-    middle = { 0, 0, 0 },
-}
-
-function ItemProfiles.ResizeMode(decorID)
-    return MHT.ResizeModes[decorID] or "floor"
-end
-
+-- The game resizes an item around its model's origin.
 function ItemProfiles.ResizePivot(decorID)
-    local logged = point(ItemProfiles.Logged(decorID).resizePivot)
-    if logged then return logged end
-    local d = ItemProfiles.Dimensions(decorID)
-    if not d then return point(ORIGIN) end
-    local mode = ItemProfiles.ResizeMode(decorID)
-    local share = RESIZE_MODES[mode] or mode
-    return { x = share[1] * d[1], y = share[2] * d[2], z = share[3] * d[3] }
+    local logged = ItemProfiles.Logged(decorID)
+    return point(logged.resizePivot) or point(logged.geometry and logged.geometry.origin) or point(ORIGIN)
 end
 
 -- Everything Maneuver needs to place the item.
@@ -125,7 +106,9 @@ end
 function ItemProfiles.Unpack(text)
     local fields = {}
     for field in text:gmatch("[^|]+") do fields[#fields + 1] = field end
-    local geometry = { dimensions = numbers(fields[1]), parts = {} }
+    local box = numbers(fields[1])
+    local geometry = { dimensions = { box[1], box[2], box[3] }, origin = { x = box[4], y = box[5], z = box[6] },
+        parts = {} }
     for i = 2, #fields do
         local pieces = {}
         for piece in fields[i]:gmatch("[^;]+") do pieces[#pieces + 1] = numbers(piece) end
