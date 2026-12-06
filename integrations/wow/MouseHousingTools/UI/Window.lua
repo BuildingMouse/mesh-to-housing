@@ -14,6 +14,8 @@ local SIZES = {
     moveCompact = { width = 490, height = 282, minWidth = 340, minHeight = 200 },
 }
 
+-- During work the footer and the build outlines catch up ten times a second, not every frame.
+local PROGRESS_INTERVAL = 0.1
 local NO_DEVELOPER = setmetatable({}, { __index = function() return function() return false end end })
 
 local function centerOffset(frame)
@@ -570,6 +572,7 @@ end
 
 function Window:UpdateProgress(reset)
     local placement, footer = self.placement, self.footer
+    self.nextProgress = GetTime() + PROGRESS_INTERVAL
     if self.mode == "move" then
         footer:SetProgress(self.mover:Progress())
         self.preview:SetItemLooks({})
@@ -658,7 +661,8 @@ function Window:Update(elapsed)
         self:Refresh()
     end
     local shift = IsShiftKeyDown() and true or false
-    if self.placement:Busy() or self.mover:Busy() or shift ~= self.shiftDown then self:UpdateProgress() end
+    local due = (self.placement:Busy() or self.mover:Busy()) and GetTime() >= (self.nextProgress or 0)
+    if due or shift ~= self.shiftDown then self:UpdateProgress() end
     self.shiftDown = shift
     if self.mode == "move" and not self.hoverCopy:Busy() then
         self:WatchMoveSelection()
