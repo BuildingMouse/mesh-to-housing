@@ -12,6 +12,12 @@ local PHASE_WAIT = 0.08
 local SHORTEST = 0.008
 -- Shift changing while keys are down costs up to a frame at the wrong speed, so too many changes are reported.
 local FLIPS, FLIP_SECONDS = 3, 10
+-- WoW saves an item that has been still for half a second, and keys pressed soon after lose part of their
+-- move. So once the item has been still a while, the next key waits for that save and for it to settle.
+local STILL, SAVE_WAIT, SETTLE = 0.3, 1, 0.75
+-- The first key also waits for the server to answer the selection, though not forever.
+local ANSWER_TIMEOUT = 3
+local unanswered, lastSelection = 0, nil
 
 -- Measured editor speeds: units, scale or degrees per second.
 Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow = 0.195, shrink = 0.195,
@@ -68,6 +74,16 @@ function Motion.Phases(edit, profile)
     return result
 end
 
+local function clock()
+    return GetTime and GetTime() or 0
+end
+
+local function ping()
+    if not GetNetStats then return 0 end
+    local _, _, home, world = GetNetStats()
+    return math.max(home or 0, world or 0) / 1000
+end
+
 local function speed(name, shift)
     return shift and Motion.ShiftSpeeds[KIND[name]] or 1
 end
@@ -104,6 +120,37 @@ function Motion:Begin(queue, guid, done, onPhase)
     self:Stop()
     self.queue, self.guid, self.done, self.onPhase = queue, guid, done, onPhase
     self.submode, self.rotationAxis = nil, nil
+    self.still, self.savedAt = nil, nil
+end
+
+-- Placing a copy in Basic mode never gets an answer, so only Advanced mode counts.
+function Motion.NoteSelection(event, selected)
+    if event == "HOUSING_EXPERT_MODE_SELECTED_TARGET_CHANGED" and selected then
+        unanswered, lastSelection = unanswered + 1, clock()
+    elseif event == "HOUSE_EDITOR_MODE_CHANGED" then
+        unanswered = 0
+    elseif event == "HOUSING_DECOR_SELECT_RESPONSE" then
+        unanswered = math.max(0, unanswered - 1)
+    end
+end
+
+function Motion.WaitingForSelection()
+    if unanswered > 0 and clock() - lastSelection >= ANSWER_TIMEOUT then unanswered = 0 end
+    return unanswered > 0
+end
+
+-- WoW saved the moving item by itself.
+function Motion:NoteSaved(guid)
+    if self.queue and guid == self.guid and not next(self.active) then self.savedAt = clock() end
+end
+
+function Motion:SettleTime()
+    return SETTLE + math.min(ping(), ANSWER_TIMEOUT)
+end
+
+function Motion:WaitingForSave()
+    if self.savedAt then return clock() - self.savedAt < self:SettleTime() end
+    return self.still ~= nil and self.still >= STILL and self.still < SAVE_WAIT
 end
 
 function Motion:Checkpoint()
@@ -192,6 +239,7 @@ function Motion:Update(elapsed)
     if not selected and self:PreparingPhase() then self:WaitForSubmode(elapsed); return end
     if not selected or selected.decorGUID ~= self.guid then error("Selection changed; placement stopped.") end
     if elapsed > 0.25 and next(self.active) then error("Frame delay interrupted timed movement. Try again.") end
+    if next(self.active) then self.still = 0 elseif self.still then self.still = self.still + elapsed end
     if not self.phase then
         self.phase = table.remove(self.queue, 1)
         if not self.phase then
@@ -232,7 +280,9 @@ function Motion:Update(elapsed)
         self.phase.wait = math.max(0, self.phase.wait - elapsed)
         if self.phase.wait > 0 then return end
         if not self:SubmodeReady() then self:WaitForSubmode(elapsed); return end
+        if #self.phase.controls > 0 and (Motion.WaitingForSelection() or self:WaitingForSave()) then return end
         self.phase.wait = nil
+        self.savedAt = nil
         for _, control in ipairs(self.phase.controls) do
             self.active[control.name] = control.duration
             self.api:Increment(control.name, true)

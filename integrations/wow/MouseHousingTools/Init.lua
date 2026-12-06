@@ -90,6 +90,7 @@ local function initialize()
         "UPDATE_BINDINGS",
         "HOUSING_DECOR_PRECISION_SUBMODE_CHANGED",
         "HOUSING_EXPERT_MODE_SELECTED_TARGET_CHANGED",
+        "HOUSING_DECOR_SELECT_RESPONSE",
         "PLAYER_LOGIN",
     }) do
         events:RegisterEvent(event)
@@ -122,6 +123,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         return
     end
 
+    MHT.Motion.NoteSelection(event, ...)
     stopOnError(MHT.window.OnEvent, MHT.window, event, ...)
 
     if event == "HOUSE_EDITOR_MODE_CHANGED"
