@@ -283,21 +283,27 @@ function Motion:Update(elapsed)
         if #self.phase.controls > 0 and (Motion.WaitingForSelection() or self:WaitingForSave()) then return end
         self.phase.wait = nil
         self.savedAt = nil
+        local shift = IsShiftKeyDown() and true or false
         for _, control in ipairs(self.phase.controls) do
-            self.active[control.name] = control.duration
-            self.api:Increment(control.name, true)
-            if not self.queue then return end
+            -- A press lasts at least a frame, so one under half a frame is closer to the mark if skipped.
+            if control.duration / self:Speed(control.name, shift) >= elapsed / 2 then
+                self.active[control.name] = control.duration
+                self.api:Increment(control.name, true)
+                if not self.queue then return end
+            end
         end
         self.phase.started = true
-        self.lastShift = IsShiftKeyDown() and true or false
+        self.lastShift = shift
         return
     end
     local shift = IsShiftKeyDown() and true or false
     if self.lastShift ~= nil and shift ~= self.lastShift and next(self.active) then self:NoteShiftFlip() end
     self.lastShift = shift
     for name, remaining in pairs(self.active) do
-        remaining = remaining - elapsed * self:Speed(name, shift)
-        if remaining <= 0 then
+        local step = elapsed * self:Speed(name, shift)
+        remaining = remaining - step
+        -- Keys only let go on a frame, so stop on whichever frame lands nearer the mark.
+        if remaining < step / 2 then
             self.api:Increment(name, false)
             self.active[name] = nil
         else
