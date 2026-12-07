@@ -49,11 +49,17 @@ function OptionsPage:CreateGeneral(page)
         end)
     UI.Muted(panel, "It opens this window. /mht works too.", 45, 202, width - 27)
 
+    self.minimap = UI.Check(panel, "Show minimap button", 18, 236, options.showMinimap, function(checked)
+        options.showMinimap = checked
+        MHT.minimapButton:Sync()
+    end)
+    UI.Muted(panel, "Drag it to move it around the map.", 45, 264, width - 27)
+
     -- The tips wait until the settings close.
-    self.tutorial = UI.Check(panel, "Show tutorial", 18, 236, options.showTutorial, function(checked)
+    self.tutorial = UI.Check(panel, "Show tutorial", 18, 298, options.showTutorial, function(checked)
         if checked then self.window.tutorial:Restart() else self.window.tutorial:TurnOff() end
     end)
-    UI.Muted(panel, "Shows the tips again from the start.", 45, 264, width - 27)
+    UI.Muted(panel, "Shows the tips again from the start.", 45, 326, width - 27)
 end
 
 function OptionsPage:CreateKeys(page)
@@ -104,6 +110,7 @@ function OptionsPage:RefreshGeneral()
         if choice.id == options.storageColor then self.storageNote:SetText(choice.note) end
     end
     self.launcher:SetChecked(options.showLauncher)
+    self.minimap:SetChecked(options.showMinimap)
     self.tutorial:SetChecked(options.showTutorial)
 end
 

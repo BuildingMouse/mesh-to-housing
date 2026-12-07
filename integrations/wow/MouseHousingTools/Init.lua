@@ -44,6 +44,7 @@ local function initialize()
     MHT.EditorChrome.HideHandleTooltips()
     MHT.window = MHT.Window.New(db.settings, db.ui, hadSettings)
     MHT.editorControls = MHT.EditorControls.New(MHT.window)
+    MHT.minimapButton = MHT.MinimapButton.New(MHT.window)
 
     SLASH_MOUSEHOUSINGTOOLS1 = "/mht"
     SLASH_MOUSEHOUSINGTOOLS2 = "/mousehousingtools"

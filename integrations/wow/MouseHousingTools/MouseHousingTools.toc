@@ -79,6 +79,7 @@ UI\Tutorial.lua
 UI\Window.lua
 UI\Editor\EditorChrome.lua
 UI\Editor\EditorControls.lua
+UI\MinimapButton.lua
 #@do-not-package@
 UI\Dev\UI.lua
 UI\Dev\CapturePanel.lua
