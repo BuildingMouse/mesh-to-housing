@@ -57,6 +57,27 @@ local function outlines(plan, item)
     return MHT.ItemProfiles.Outlines({ dimensions = MHT.Plan.Box(plan, item), shape = logged.shape, geometry = logged.geometry })
 end
 
+local function styleLine(line, segment)
+    local colors = MHT.Theme.Colors
+    local owner, look = segment.owner, segment.owner.look
+    local color = owner.room and colors.room or look and colors[look.color] or colors.preview
+    local opacity = owner.room and owner.opacity or owner.source and SOURCE_OPACITY or look and look.opacity or 1
+    if segment.seam then opacity = opacity * (look and look.seams or SEAM_OPACITY) end
+    line:SetThickness(look and look.thickness or (owner.room or segment.seam) and 0.75 or 1)
+    line:SetColorTexture(color[1], color[2], color[3], color[4] * opacity)
+end
+
+local function stylePoint(point, drawn)
+    local look = drawn.look
+    local color = look and MHT.Theme.Colors[look.color] or MHT.Theme.Colors.preview
+    local opacity = drawn.source and SOURCE_OPACITY or look and look.opacity or 1
+    -- Item size shows gently on points; placement still uses the exact scale.
+    local factor = math.max(0.6, math.min(1.5, 1 + (drawn.scale - 1) * 0.5))
+    local size = drawn.source and PILE_DOT or (look and look.dot or 5) * factor
+    point:SetSize(size, size)
+    point:SetColorTexture(color[1], color[2], color[3], color[4] * opacity)
+end
+
 -- The room stands with the pile at the middle of its front wall, just far enough in for the forward arrow.
 local function roomPlace(plan, room)
     local d = plan.dimensions or { 1, 1, 1 }
@@ -284,11 +305,37 @@ function Preview:SetRoom(id)
 end
 
 function Preview:SetItemLooks(looks)
-    local previous = self.itemLooks or {}
-    local changed = #looks ~= #previous
-    for index, look in ipairs(looks) do changed = changed or previous[index] ~= look end
+    local previous = self.itemLooks or NO_EDGES
     self.itemLooks = looks
-    if changed then self:Draw() end
+    if #looks ~= #previous then return self:Draw() end
+    local changed
+    for index, look in ipairs(looks) do
+        local item = previous[index] ~= look and self.plan and self.plan.items[index]
+        if item then
+            changed = changed or {}
+            changed[item] = ITEM_LOOKS[look]
+        end
+    end
+    if not changed then return end
+    -- A look never moves a line, so a finished drawing only needs the changed items restyled.
+    if self.painted == self.plan and not self.job and not self.pending then self:Restyle(changed) else self:Draw() end
+end
+
+function Preview:Restyle(changed)
+    for index, segment in ipairs(self.segments or NO_EDGES) do
+        local look = changed[segment.owner.item]
+        if look then
+            segment.owner.look = look
+            styleLine(self.lines[index], segment)
+        end
+    end
+    for index, drawn in ipairs(self.pointShapes or NO_EDGES) do
+        local look = changed[drawn.item]
+        if look then
+            drawn.look = look
+            stylePoint(self.points[index], drawn)
+        end
+    end
 end
 
 -- How much the preview draws, from full outlines down to nothing.
@@ -305,6 +352,7 @@ function Preview:ChooseQuality(quality)
 end
 
 function Preview:Clear()
+    self.painted, self.segments, self.pointShapes = nil, nil, nil
     for _, line in ipairs(self.lines) do line:Hide() end
     for _, point in ipairs(self.points) do point:Hide() end
     self.originDot:Hide()
@@ -359,13 +407,14 @@ function Preview:Paint()
         local projected = project(center)
         include(center, projected, item == source)
         if pointMode then
-            shapes[#shapes + 1] = { center = projected, source = item == source, look = looks[item], scale = item.scale }
+            shapes[#shapes + 1] = { center = projected, source = item == source, look = looks[item], scale = item.scale,
+                item = item }
         else
             for _, part in ipairs(self:Outlines(item)) do
                 -- With preview lines, items only hide what's behind them.
                 local edges = previewLines and item ~= source and NO_EDGES or part.edges
                 local drawn = { center = projected, source = item == source, look = looks[item], scale = item.scale,
-                    edges = edges, faces = part.faces }
+                    edges = edges, faces = part.faces, item = item }
                 for _, vertex in ipairs(part.vertices) do
                     local offset = MHT.Rotation.Apply(item.rotation,
                         { x = vertex.x * item.scale, y = vertex.y * item.scale, z = vertex.z * item.scale })
@@ -447,7 +496,7 @@ function Preview:Paint()
                     vertices[i] = { x, y, p[3] * scale }
                 end
                 outlines[#outlines + 1] = { vertices = vertices, faces = drawn.faces, edges = drawn.edges,
-                    source = drawn.source, look = drawn.look, seeThrough = drawn.source }
+                    source = drawn.source, look = drawn.look, seeThrough = drawn.source, item = drawn.item }
             end
         end
     end
@@ -461,7 +510,6 @@ function Preview:Paint()
     end
 
     self:Clear()
-    local colors = MHT.Theme.Colors
     if pointMode then
         for i, drawn in ipairs(shapes) do
             local point = self.points[i]
@@ -470,14 +518,7 @@ function Preview:Paint()
                 self.points[i] = point
             end
             local x, y = screen(drawn.center)
-            local look = drawn.look
-            local color = look and colors[look.color] or colors.preview
-            local opacity = drawn.source and SOURCE_OPACITY or look and look.opacity or 1
-            -- Item size shows gently on points; placement still uses the exact scale.
-            local factor = math.max(0.6, math.min(1.5, 1 + (drawn.scale - 1) * 0.5))
-            local size = drawn.source and PILE_DOT or (look and look.dot or 5) * factor
-            point:SetSize(size, size)
-            point:SetColorTexture(color[1], color[2], color[3], color[4] * opacity)
+            stylePoint(point, drawn)
             point:ClearAllPoints()
             point:SetPoint("CENTER", self.frame, "BOTTOMLEFT", x, y)
             point:Show()
@@ -496,16 +537,12 @@ function Preview:Paint()
             line = self.frame:CreateLine(nil, "ARTWORK")
             self.lines[index] = line
         end
-        local owner, look = segment.owner, segment.owner.look
-        local color = owner.room and colors.room or look and colors[look.color] or colors.preview
-        local opacity = owner.room and owner.opacity or owner.source and SOURCE_OPACITY or look and look.opacity or 1
-        if segment.seam then opacity = opacity * (look and look.seams or SEAM_OPACITY) end
         line:SetStartPoint("BOTTOMLEFT", self.frame, segment.a[1], segment.a[2])
         line:SetEndPoint("BOTTOMLEFT", self.frame, segment.b[1], segment.b[2])
-        line:SetThickness(look and look.thickness or (owner.room or segment.seam) and 0.75 or 1)
-        line:SetColorTexture(color[1], color[2], color[3], color[4] * opacity)
+        styleLine(line, segment)
         line:Show()
     end
+    self.painted, self.segments, self.pointShapes = plan, segments, pointMode and shapes or nil
     if self.compact or source or room then return end
     local x, y = screen(project({ 0, 0, 0 }))
     self.originDot:ClearAllPoints()

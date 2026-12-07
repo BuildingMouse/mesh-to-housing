@@ -12,7 +12,6 @@ MHT.BuildingBlocks = {
     -- Wooden tiles
     [23553] = {
         name = "Small Wooden Floor Tile",
-        dimensions = { 2.0073, 2.0073, 0.4348 },
         pivots = {
             x = { x = 0.8, y = 0, z = 0.17 },
             y = { x = 0, y = 0.8, z = 0.17 },
@@ -23,7 +22,6 @@ MHT.BuildingBlocks = {
     },
     [23554] = {
         name = "Large Wooden Floor Tile",
-        dimensions = { 4.0147, 4.0147, 0.4348 },
         pivots = {
             x = { x = 1.6, y = 0, z = 0.17 },
             y = { x = 0, y = 1.6, z = 0.17 },
@@ -71,7 +69,6 @@ MHT.BuildingBlocks = {
     },
     [23559] = {
         name = "Short Square Wooden Column",
-        dimensions = { 0.8, 0.8, 1.8 },
         pivots = {
             x = { x = 0, y = 0, z = 0.7167 },
             y = { x = 0, y = 0, z = 0.7167 },
@@ -113,7 +110,6 @@ MHT.BuildingBlocks = {
     -- Half-tiles
     [23555] = {
         name = "Small Triangular Wooden Tile",
-        dimensions = { 2.0073, 2.0073, 0.4348 },
         pivots = {
             x = { x = 0.8, y = 0, z = 0.17 },
             y = { x = 0, y = 0.8, z = 0.17 },
@@ -123,7 +119,6 @@ MHT.BuildingBlocks = {
     },
     [23556] = {
         name = "Large Triangular Wooden Tile",
-        dimensions = { 4.0147, 4.0147, 0.4348 },
         pivots = {
             x = { x = 1.6, y = 0, z = 0.17 },
             y = { x = 0, y = 1.6, z = 0.17 },

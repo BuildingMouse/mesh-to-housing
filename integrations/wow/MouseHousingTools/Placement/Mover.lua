@@ -283,5 +283,8 @@ function Mover:OnEvent(event, ...)
         end
     elseif self.state == "moving" and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_LEAVING_WORLD") then
         self:Halt("The move was interrupted.")
+    elseif self.state == "moving" and event == "HOUSING_DECOR_PLACE_SUCCESS" then
+        local guid, _, isNew, isPreview = ...
+        if not isNew and not isPreview then self.motion:NoteSaved(guid) end
     end
 end

@@ -8,16 +8,8 @@ local RINGS = { "x", "y", "z" }
 local logged = {}
 
 local function withSaved(entry, saved)
+    -- Sizes always come from the game's models, so saved sizes are left out.
     local merged = copy(entry or {})
-    if saved.size then
-        local dimensions = copy(merged.dimensions or {})
-        for i, axis in ipairs(RINGS) do
-            local record = saved.size[axis]
-            local value = record and record.units and record.units[axis]
-            if finite(value) and value > 0 then dimensions[i] = value end
-        end
-        merged.dimensions = dimensions
-    end
     if saved.pivot then
         merged.pivots = copy(merged.pivots or {})
         for _, ring in ipairs(RINGS) do

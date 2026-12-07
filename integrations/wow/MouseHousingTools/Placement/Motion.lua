@@ -12,9 +12,15 @@ local PHASE_WAIT = 0.08
 local SHORTEST = 0.008
 -- Shift changing while keys are down costs up to a frame at the wrong speed, so too many changes are reported.
 local FLIPS, FLIP_SECONDS = 3, 10
+-- WoW saves an item once it has been still for half a second, and keys pressed soon after a save lose part of
+-- their move.
+local SAVE_AT, SAVE_WAIT, SETTLE = 0.5, 1, 0.75
+-- The first key also waits for the server to answer the selection, though not forever.
+local ANSWER_TIMEOUT = 3
+local unanswered, lastSelection = 0, nil
 
 -- Measured editor speeds: units, scale or degrees per second.
-Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow = 0.195, shrink = 0.195,
+Motion.StandardProfile = { right = 1.0037, forward = 1.0037, up = 1.0037, grow = 0.2, shrink = 0.2,
                            rotate = 45, firstRotationAxis = 1 }
 
 -- How many times faster each kind of edit goes while the player holds Shift, measured in game.
@@ -40,7 +46,7 @@ function Motion.Phases(edit, profile)
             controls[1] = { name = growing and "ScaleUp" or "ScaleDown",
                             duration = math.abs(edit.scale - 1) / profile[growing and "grow" or "shrink"] }
         end
-        resizing = { mode = "Scale", label = "Resizing", reset = true, controls = controls }
+        resizing = { mode = "Scale", label = "Resizing", controls = controls }
     end
     local result = { translation }
     if resizing then result[2] = resizing end
@@ -66,6 +72,16 @@ function Motion.Phases(edit, profile)
     end
     if #result > 1 then result[#result + 1] = { mode = "Translate", label = "Finishing", controls = {} } end
     return result
+end
+
+local function clock()
+    return GetTime and GetTime() or 0
+end
+
+local function ping()
+    if not GetNetStats then return 0 end
+    local _, _, home, world = GetNetStats()
+    return math.max(home or 0, world or 0) / 1000
 end
 
 local function speed(name, shift)
@@ -104,6 +120,38 @@ function Motion:Begin(queue, guid, done, onPhase)
     self:Stop()
     self.queue, self.guid, self.done, self.onPhase = queue, guid, done, onPhase
     self.submode, self.rotationAxis = nil, nil
+    self.still, self.savedAt = nil, nil
+end
+
+-- Placing a copy in Basic mode never gets an answer, so only Advanced mode counts.
+function Motion.NoteSelection(event, selected)
+    if event == "HOUSING_EXPERT_MODE_SELECTED_TARGET_CHANGED" and selected then
+        unanswered, lastSelection = unanswered + 1, clock()
+    elseif event == "HOUSE_EDITOR_MODE_CHANGED" then
+        unanswered = 0
+    elseif event == "HOUSING_DECOR_SELECT_RESPONSE" then
+        unanswered = math.max(0, unanswered - 1)
+    end
+end
+
+function Motion.WaitingForSelection()
+    if unanswered > 0 and clock() - lastSelection >= ANSWER_TIMEOUT then unanswered = 0 end
+    return unanswered > 0
+end
+
+-- WoW saved the moving item by itself.
+function Motion:NoteSaved(guid)
+    if self.queue and guid == self.guid and not next(self.active) then self.savedAt = clock() end
+end
+
+function Motion:SettleTime()
+    return SETTLE + math.min(ping(), ANSWER_TIMEOUT)
+end
+
+function Motion:WaitingForSave(elapsed)
+    if self.savedAt and clock() - self.savedAt < self:SettleTime() then return true end
+    -- A key started in the frames just before the save lands would lose its start, so wait for the save.
+    return self.still ~= nil and not self.savedAt and self.still + 2 * elapsed >= SAVE_AT and self.still < SAVE_WAIT
 end
 
 function Motion:Checkpoint()
@@ -112,7 +160,6 @@ function Motion:Checkpoint()
     if self.submode then
         local first = Motion.StandardProfile.firstRotationAxis
         queue[1] = { mode = self.submode, label = "Resuming", controls = {},
-            reset = self.phase and self.phase.reset and not self.phase.resetDone or nil,
             cycles = self.submode == "Rotate" and self.rotationAxis and (self.rotationAxis - first) % 3 + 1 or 0 }
     end
     if self.phase then
@@ -192,6 +239,7 @@ function Motion:Update(elapsed)
     if not selected and self:PreparingPhase() then self:WaitForSubmode(elapsed); return end
     if not selected or selected.decorGUID ~= self.guid then error("Selection changed; placement stopped.") end
     if elapsed > 0.25 and next(self.active) then error("Frame delay interrupted timed movement. Try again.") end
+    if next(self.active) then self.still = 0 elseif self.still then self.still = self.still + elapsed end
     if not self.phase then
         self.phase = table.remove(self.queue, 1)
         if not self.phase then
@@ -210,13 +258,6 @@ function Motion:Update(elapsed)
     end
     if self.phase.setup then
         if not self:SubmodeReady() then self:WaitForSubmode(elapsed); return end
-        if self.phase.reset and not self.phase.resetDone then
-            -- Reset acts on the active submode: resetting before Scale is active would undo the move.
-            self.phase.resetDone = true
-            self.api:ResetSubmode()
-            if not self.queue then return end
-            if not self:SubmodeReady() then self:WaitForSubmode(elapsed); return end
-        end
         self.phase.setup = nil
         for _ = 1, self.phase.cycles or 0 do
             self.rotationAxis = self.rotationAxis and self.rotationAxis % 3 + 1 or Motion.StandardProfile.firstRotationAxis
@@ -232,22 +273,30 @@ function Motion:Update(elapsed)
         self.phase.wait = math.max(0, self.phase.wait - elapsed)
         if self.phase.wait > 0 then return end
         if not self:SubmodeReady() then self:WaitForSubmode(elapsed); return end
+        if #self.phase.controls > 0 and (Motion.WaitingForSelection() or self:WaitingForSave(elapsed)) then return end
         self.phase.wait = nil
+        self.savedAt = nil
+        local shift = IsShiftKeyDown() and true or false
         for _, control in ipairs(self.phase.controls) do
-            self.active[control.name] = control.duration
-            self.api:Increment(control.name, true)
-            if not self.queue then return end
+            -- A press lasts at least a frame, so one under half a frame is closer to the mark if skipped.
+            if control.duration / self:Speed(control.name, shift) >= elapsed / 2 then
+                self.active[control.name] = control.duration
+                self.api:Increment(control.name, true)
+                if not self.queue then return end
+            end
         end
         self.phase.started = true
-        self.lastShift = IsShiftKeyDown() and true or false
+        self.lastShift = shift
         return
     end
     local shift = IsShiftKeyDown() and true or false
     if self.lastShift ~= nil and shift ~= self.lastShift and next(self.active) then self:NoteShiftFlip() end
     self.lastShift = shift
     for name, remaining in pairs(self.active) do
-        remaining = remaining - elapsed * self:Speed(name, shift)
-        if remaining <= 0 then
+        local step = elapsed * self:Speed(name, shift)
+        remaining = remaining - step
+        -- Keys only let go on a frame, so stop on whichever frame lands nearer the mark.
+        if remaining < step / 2 then
             self.api:Increment(name, false)
             self.active[name] = nil
         else

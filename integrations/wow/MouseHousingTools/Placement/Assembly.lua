@@ -331,7 +331,10 @@ end
 
 -- WoW can confirm part of an edit while the item stays selected; the move carries on unless it was undone.
 function Placement:EditConfirmed(guid, isNew)
-    if not isNew and guid == self.activeGUID then self:CheckBuildContext() end
+    if not isNew and guid == self.activeGUID then
+        self.motion:NoteSaved(guid)
+        self:CheckBuildContext()
+    end
 end
 
 function Placement:MoveSaveFailed(event, result)

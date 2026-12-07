@@ -47,7 +47,7 @@ def test_generated_catalog_keeps_every_logged_calibration_value():
     assert dict(profile['rotationAxes']['x'].items()) == {'axis': 'y', 'sign': -1}
     assert dict(profile['rotationAxes']['y'].items()) == {'axis': 'x', 'sign': 1}
     assert dict(profile['rotationAxes']['z'].items()) == {'axis': 'z', 'sign': 1}
-    assert list(profile['dimensions'].values()) == [2.0073, 2.0073, .4348]
+    assert list(profile['dimensions'].values()) == [2.005, 2.005, .45]
     assert list(state['ItemCatalog'][23559]['dimensions'].values()) == [.8, .8, 1.8]
     assert profile['geometry']['dimensions'][1] != 2
     assert len(list(state['ItemGeometry']['items'].keys())) == 2551
