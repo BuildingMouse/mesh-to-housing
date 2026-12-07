@@ -66,7 +66,7 @@ function Mover:StillSelected(guid)
     return selected and selected.decorGUID == guid
 end
 
-function Mover:Move()
+function Mover:Move(clicked)
     if self:Busy() then return nil, "Wait for the current move to finish." end
     if not self:Advanced() then return nil, "Switch to Advanced mode and select an item." end
     local selected = self.api:Selected()
@@ -75,7 +75,7 @@ function Mover:Move()
     self.guid, self.handled, self.resume = selected.decorGUID, selected.decorGUID, nil
     self.state = "moving"
     self.total = self:RemainingSeconds()
-    self.motion:Shift(self.shift, self.guid, function() self:Save("Item moved.") end)
+    self.motion:Shift(self.shift, self.guid, function() self:Save("Item moved.", clicked) end)
     self.notify("Moving the item...")
     return true
 end
@@ -90,14 +90,15 @@ function Mover:Halt(message, plain)
     return message
 end
 
-function Mover:Save(done)
-    self.state, self.age, self.done = "saving", 0, done
+-- A move started by a click asks for the next click once it's saved.
+function Mover:Save(done, cue)
+    self.state, self.age, self.done, self.cue = "saving", 0, done, cue
     self.notify("Saving the item...")
     self.api:Commit()
 end
 
 function Mover:Finish(message)
-    self.state, self.age, self.done, self.pendingResume = "idle", nil, nil, nil
+    self.state, self.age, self.done, self.pendingResume, self.cue = "idle", nil, nil, nil, nil
     self.notify(message)
 end
 
@@ -230,7 +231,7 @@ function Mover:WatchSelection()
         self.seen = self.seen + 1
         if self.seen >= 2 then
             self.clicked = false
-            local moved, reason = self:Move()
+            local moved, reason = self:Move(true)
             if not moved then self.notify(reason) end
         end
     end
@@ -276,7 +277,9 @@ function Mover:OnEvent(event, ...)
             local guid, _, isNew, isPreview = ...
             if not isPreview and not isNew and (not guid or guid == self.guid) then
                 self.resume = self.pendingResume
+                local cue = self.cue
                 self:Finish(self.done)
+                if cue then MHT.Sounds.ClickCue() end
             end
         elseif event == "HOUSING_DECOR_PLACE_FAILURE" then
             self:Finish("WoW didn't save the item (" .. tostring((...)) .. ").")

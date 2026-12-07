@@ -60,6 +60,12 @@ function OptionsPage:CreateGeneral(page)
         if checked then self.window.tutorial:Restart() else self.window.tutorial:TurnOff() end
     end)
     UI.Muted(panel, "Shows the tips again from the start.", 45, 326, width - 27)
+
+    UI.Text(panel, "Sound when you can click the next item", 18, 366, width)
+    self.clickSound = UI.Dropdown(panel, 18, 390, width, MHT.Sounds.ClickChoices, options.clickSound, function(id)
+        options.clickSound = id
+        MHT.Sounds.Play(id)
+    end)
 end
 
 function OptionsPage:CreateKeys(page)
@@ -112,6 +118,7 @@ function OptionsPage:RefreshGeneral()
     self.launcher:SetChecked(options.showLauncher)
     self.minimap:SetChecked(options.showMinimap)
     self.tutorial:SetChecked(options.showTutorial)
+    self.clickSound:SetValue(options.clickSound)
 end
 
 function OptionsPage:RefreshKeys()

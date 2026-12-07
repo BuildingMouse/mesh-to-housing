@@ -16,6 +16,7 @@ function Preferences.Load(db)
     end
     if type(options.showLauncher) ~= "boolean" then options.showLauncher = true end
     if type(options.showMinimap) ~= "boolean" then options.showMinimap = true end
+    if not MHT.Sounds.IsClickSound(options.clickSound) then options.clickSound = "off" end
     if type(options.minimapAngle) ~= "number" then options.minimapAngle = 225 end
     if type(options.showTutorial) ~= "boolean" then
         local tutorial = type(db.ui) == "table" and db.ui.tutorial

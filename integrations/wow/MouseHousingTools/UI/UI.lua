@@ -502,6 +502,13 @@ function UI.Dropdown(parent, x, y, width, choices, value, onSelect)
     button:SetScript("OnClick", function()
         local show = not menu:IsShown()
         if openMenu then openMenu:Hide() end
+        -- Long lists open upward when they'd run off the bottom of the screen.
+        menu:ClearAllPoints()
+        if (button:GetBottom() or 0) < menu:GetHeight() + 2 then
+            menu:SetPoint("BOTTOMLEFT", button, "TOPLEFT", 0, 2)
+        else
+            menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
+        end
         menu:SetShown(show)
         openMenu = show and menu or nil
     end)

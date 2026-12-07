@@ -67,6 +67,7 @@ end
 function Placement:SetState(state, message)
     self.state = state
     self.age = 0
+    if Placement.States[state] and Placement.States[state].click then MHT.Sounds.ClickCue() end
     if message then
         self.status = message
         self.notify(message, self:Completed(), self.plan and #self.plan.items or 0)
