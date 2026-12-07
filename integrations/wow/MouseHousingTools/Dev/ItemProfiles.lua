@@ -8,7 +8,7 @@ local RINGS = { "x", "y", "z" }
 local logged = {}
 
 local function withSaved(entry, saved)
-    -- Sizes always come from the game's models, so saved sizes are left out.
+    -- Sizes and resize pivots come from the game's models, so saved ones are left out.
     local merged = copy(entry or {})
     if saved.pivot then
         merged.pivots = copy(merged.pivots or {})
@@ -22,10 +22,6 @@ local function withSaved(entry, saved)
                 merged.pivots[ring] = pivot
             end
         end
-    end
-    local resize = saved.resizePivot and saved.resizePivot.units
-    if resize and finite(resize.x) and finite(resize.y) and finite(resize.z) then
-        merged.resizePivot = copy(resize)
     end
     if MHT.RotationAxes.Validate(saved.rotationAxes) then merged.rotationAxes = copy(saved.rotationAxes) end
     return merged
