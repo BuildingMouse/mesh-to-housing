@@ -455,7 +455,7 @@ State.expert = { update = function(self)
     if self.api:Mode() == Enum.HouseEditorMode.ExpertDecor then self:SetState("select", self:SelectMessage()) end
 end }
 
-State.select = { waits = true, update = function(self)
+State.select = { waits = true, click = true, update = function(self)
     if not inAdvancedMode(self) then return end
     local selected = self.api:Selected()
     if self.staleGUID and (not selected or selected.decorGUID ~= self.staleGUID) then self.staleGUID = nil end

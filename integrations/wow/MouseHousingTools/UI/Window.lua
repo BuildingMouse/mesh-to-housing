@@ -9,7 +9,7 @@ local MODES = { { "shapes", "Shapes" }, { "move", "Move" }, { "sketch", "3D Sket
     { "sculpt", "3D Sculpt" } }
 -- Default and smallest sizes. The full and the small window keep their saved state under these prefixes.
 local SIZES = {
-    window = { width = 1000, height = 724, minWidth = 820, minHeight = 560 },
+    window = { width = 1000, height = 724, minWidth = 820, minHeight = 650 },
     compact = { width = 640, height = 500, minWidth = 430, minHeight = 400 },
     moveCompact = { width = 490, height = 282, minWidth = 340, minHeight = 200 },
 }
