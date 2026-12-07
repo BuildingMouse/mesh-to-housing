@@ -14,7 +14,9 @@ function Preferences.Load(db)
     if options.storageColor ~= "same" and options.storageColor ~= "none" and options.storageColor ~= "any" then
         options.storageColor = "same"
     end
-    if type(options.showLauncher) ~= "boolean" then options.showLauncher = false end
+    if type(options.showLauncher) ~= "boolean" then options.showLauncher = true end
+    if type(options.showMinimap) ~= "boolean" then options.showMinimap = true end
+    if type(options.minimapAngle) ~= "number" then options.minimapAngle = 225 end
     if type(options.showTutorial) ~= "boolean" then
         local tutorial = type(db.ui) == "table" and db.ui.tutorial
         options.showTutorial = not (type(tutorial) == "table"
