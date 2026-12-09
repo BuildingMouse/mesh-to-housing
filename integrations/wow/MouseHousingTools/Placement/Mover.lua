@@ -15,6 +15,24 @@ local function round(value)
     return math.floor(value * 1000 + 0.5) / 1000
 end
 
+local KEYS = { Right = { "x", 1 }, Left = { "x", -1 }, Forward = { "y", 1 }, Back = { "y", -1 }, Up = { "z", 1 },
+    Down = { "z", -1 } }
+
+-- How much of a move a checkpoint still has to make.
+local function left(checkpoint)
+    local distance = { x = 0, y = 0, z = 0 }
+    for _, phase in ipairs(checkpoint or {}) do
+        for _, control in ipairs(phase.controls) do
+            local key = KEYS[control.name]
+            if key then
+                local axis, sign = key[1], key[2]
+                distance[axis] = distance[axis] + sign * control.duration * MHT.Motion.StandardProfile[SPEEDS[axis]]
+            end
+        end
+    end
+    return distance
+end
+
 function Mover.New(api, shift, notify)
     local self = setmetatable({ api = api, shift = shift, notify = notify, motion = MHT.Motion.New(api),
         state = "idle", clicked = false, seen = 0 }, Mover)
@@ -37,16 +55,6 @@ end
 function Mover:IsZero()
     local shift = self.shift
     return shift.x == 0 and shift.y == 0 and shift.z == 0
-end
-
-function Mover:RemainingSeconds()
-    if self.state == "moving" then return self.motion:RemainingSeconds() end
-    return MHT.Motion.Seconds(MHT.Motion.Phases(self.shift, MHT.Motion.StandardProfile))
-end
-
-function Mover:Progress()
-    if self.state ~= "moving" or self.total <= 0 then return nil end
-    return math.max(0, 1 - self.motion:RemainingSeconds() / self.total)
 end
 
 function Mover:SetHousingParent(parent)
@@ -72,11 +80,55 @@ function Mover:Move(clicked)
     local selected = self.api:Selected()
     if self:IsZero() then return nil, "Set a distance first, or capture one." end
     if not selected then return nil, "Select an item first." end
-    self.guid, self.handled, self.resume = selected.decorGUID, selected.decorGUID, nil
+    self:Begin(selected.decorGUID, MHT.Util.Copy(self.shift), { x = 0, y = 0, z = 0 }, "Item moved.", clicked)
+    return true
+end
+
+-- An undo is a move the other way. Either kind keeps how far the item was from where it started.
+function Mover:Begin(guid, shift, before, done, clicked)
+    self.guid, self.handled, self.resume = guid, guid, nil
+    self.trip = { shift = shift, before = before, done = done }
     self.state = "moving"
-    self.total = self:RemainingSeconds()
-    self.motion:Shift(self.shift, self.guid, function() self:Save("Item moved.", clicked) end)
+    self.motion:Shift(shift, guid, function() self:Save(done, clicked) end)
     self.notify("Moving the item...")
+end
+
+-- How far the item is from where it was before its last move, once the trip so far is saved.
+function Mover:Made(checkpoint)
+    local trip, rest, made = self.trip, left(checkpoint), {}
+    for axis in pairs(SPEEDS) do made[axis] = round(trip.before[axis] + trip.shift[axis] - rest[axis]) end
+    return made
+end
+
+-- Undo takes any item back by the whole distance. Only the last move that stopped partway is kept,
+-- so that item goes back just as far as it got.
+function Mover:Remember(guid, made, cut)
+    if cut and (made.x ~= 0 or made.y ~= 0 or made.z ~= 0) then
+        self.stopped = { guid = guid, made = made }
+    elseif self.stopped and self.stopped.guid == guid then
+        self.stopped = nil
+    end
+end
+
+function Mover:UndoDistance(guid)
+    if self.stopped and self.stopped.guid == guid then return self.stopped.made end
+    if not self:IsZero() then return MHT.Util.Copy(self.shift) end
+end
+
+function Mover:CanUndo()
+    local selected = not self:Busy() and self:SelectedItem()
+    return selected and self:UndoDistance(selected.decorGUID) ~= nil or false
+end
+
+function Mover:Undo()
+    if self:Busy() then return nil, "Wait for the current move to finish." end
+    local selected = self:SelectedItem()
+    if not selected then return nil, "Switch to Advanced mode and select an item." end
+    local made = self:UndoDistance(selected.decorGUID)
+    if not made then return nil, "Set a distance first, or capture one." end
+    local back = {}
+    for axis, value in pairs(made) do back[axis] = -value end
+    self:Begin(selected.decorGUID, back, MHT.Util.Copy(made), "Move undone.")
     return true
 end
 
@@ -84,22 +136,42 @@ end
 function Mover:Halt(message, plain)
     self.motion:Stop()
     if self:StillSelected(self.guid) then pcall(self.api.Cancel, self.api) end
-    self.state = "idle"
+    self.state, self.trip = "idle", nil
     if not plain then message = message .. BACK end
     self.notify(message, true)
     return message
 end
 
+-- Stop saves the item where it got to, so Undo can take that part back.
+function Mover:StopHere(message)
+    if not self:StillSelected(self.guid) then return self:Halt(message) end
+    self.made, self.cut = self:Made(self.motion:Checkpoint()), true
+    self.motion:Stop()
+    self.notify(message, true)
+    self.state, self.age, self.done, self.cue = "saving", 0, message, nil
+    self.api:Commit()
+end
+
 -- A move started by a click asks for the next click once it's saved.
 function Mover:Save(done, cue)
     self.state, self.age, self.done, self.cue = "saving", 0, done, cue
+    self.made, self.cut = self.trip and self:Made(nil), false
     self.notify("Saving the item...")
     self.api:Commit()
 end
 
 function Mover:Finish(message)
     self.state, self.age, self.done, self.pendingResume, self.cue = "idle", nil, nil, nil, nil
+    self.trip, self.made, self.cut = nil, nil, nil
     self.notify(message)
+end
+
+function Mover:Saved(message)
+    if self.made then self:Remember(self.guid, self.made, self.cut) end
+    self.resume = self.pendingResume
+    local cue = self.cue
+    self:Finish(message)
+    if cue then MHT.Sounds.ClickCue() end
 end
 
 -- A move stopped by the camera keeps the part already made, so it can be finished later.
@@ -111,11 +183,10 @@ end
 function Mover:Continue()
     if self:Busy() then return nil, "Wait for the current move to finish." end
     if not self:CanContinue() then return nil, "Select the item that stopped first." end
-    local checkpoint = self.resume.checkpoint
-    self.guid, self.handled, self.resume = self.resume.guid, self.resume.guid, nil
+    local checkpoint, trip = self.resume.checkpoint, self.resume.trip
+    self.guid, self.handled, self.resume, self.trip = self.resume.guid, self.resume.guid, nil, trip
     self.state = "moving"
-    self.total = MHT.Motion.Seconds(checkpoint)
-    self.motion:Resume(checkpoint, self.guid, function() self:Save("Item moved.") end)
+    self.motion:Resume(checkpoint, self.guid, function() self:Save(trip.done) end)
     self.notify("Moving the item...")
     return true
 end
@@ -126,8 +197,10 @@ function Mover:Stop(message)
     elseif self.state == "waiting" then
         self:Finish(message or "Capture cancelled.")
     elseif self.state == "moving" then
-        self:Halt(message or "Move stopped.")
+        self:StopHere(message or "Move stopped.")
     elseif self.state == "saving" then
+        -- The save was already sent, so the item most likely stays where it is.
+        if self.made then self:Remember(self.guid, self.made, self.cut) end
         self:Finish(message)
     else
         return false
@@ -146,7 +219,7 @@ function Mover:StartCapture()
     end
     local started, reason = self.keys:Start()
     if not started then return nil, reason end
-    self.state, self.guid, self.handled, self.resume = "capturing", self.keys.guid, self.keys.guid, nil
+    self.state, self.guid, self.handled, self.resume, self.trip = "capturing", self.keys.guid, self.keys.guid, nil, nil
     self.notify(Mover.CAPTURING)
     return true
 end
@@ -201,10 +274,12 @@ function Mover:CameraUsed(kind)
         return message
     elseif self.state == "moving" then
         local message = "Move stopped. " .. dont .. " while an item moves. Press Continue to finish it."
-        self.pendingResume = { guid = self.guid, checkpoint = self.motion:Checkpoint() }
+        local checkpoint = self.motion:Checkpoint()
+        self.pendingResume = { guid = self.guid, checkpoint = checkpoint, trip = self.trip }
+        self.made, self.cut = self:Made(checkpoint), true
         self.motion:Stop()
         self.notify(message, true)
-        self.state, self.age, self.done = "saving", 0, message
+        self.state, self.age, self.done, self.cue = "saving", 0, message, nil
         self.api:Commit()
         return message
     end
@@ -275,12 +350,7 @@ function Mover:OnEvent(event, ...)
     if self.state == "saving" then
         if event == "HOUSING_DECOR_PLACE_SUCCESS" then
             local guid, _, isNew, isPreview = ...
-            if not isPreview and not isNew and (not guid or guid == self.guid) then
-                self.resume = self.pendingResume
-                local cue = self.cue
-                self:Finish(self.done)
-                if cue then MHT.Sounds.ClickCue() end
-            end
+            if not isPreview and not isNew and (not guid or guid == self.guid) then self:Saved(self.done) end
         elseif event == "HOUSING_DECOR_PLACE_FAILURE" then
             self:Finish("WoW didn't save the item (" .. tostring((...)) .. ").")
         end
