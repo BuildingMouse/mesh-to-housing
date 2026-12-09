@@ -12,7 +12,7 @@ function Preferences.Load(db)
     local options = type(db.options) == "table" and db.options or {}
     db.options = options
     if options.storageColor ~= "same" and options.storageColor ~= "none" and options.storageColor ~= "any" then
-        options.storageColor = "same"
+        options.storageColor = "any"
     end
     if type(options.showLauncher) ~= "boolean" then options.showLauncher = true end
     if type(options.showMinimap) ~= "boolean" then options.showMinimap = true end
