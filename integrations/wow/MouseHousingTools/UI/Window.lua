@@ -11,7 +11,7 @@ local MODES = { { "shapes", "Shapes" }, { "move", "Move" }, { "sketch", "3D Sket
 local SIZES = {
     window = { width = 1000, height = 724, minWidth = 820, minHeight = 650 },
     compact = { width = 640, height = 500, minWidth = 430, minHeight = 400 },
-    moveCompact = { width = 490, height = 282, minWidth = 340, minHeight = 200 },
+    moveCompact = { width = 490, height = 282, minWidth = 380, minHeight = 200 },
 }
 
 -- During work the footer and the build outlines catch up ten times a second, not every frame.
@@ -451,6 +451,12 @@ function Window:MoveItem()
     if not moved then self:SetStatus(reason) end
 end
 
+function Window:UndoMove()
+    if self:Locked() then return end
+    local undone, reason = self.mover:Undo()
+    if not undone then self:SetStatus(reason) end
+end
+
 function Window:ToggleCapture(openedByKey)
     if self.mover:Capturing() or self.mover:WaitingToCapture() then
         self.mover:StopCapture()
@@ -574,7 +580,7 @@ function Window:UpdateProgress(reset)
     local placement, footer = self.placement, self.footer
     self.nextProgress = GetTime() + PROGRESS_INTERVAL
     if self.mode == "move" then
-        footer:SetProgress(self.mover:Progress())
+        footer:SetProgress(nil)
         self.preview:SetItemLooks({})
         return
     end

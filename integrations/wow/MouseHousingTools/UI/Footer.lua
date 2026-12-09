@@ -72,12 +72,15 @@ function Footer.New(window, parent)
     self.move = anchor(UI.Button(body, "Move item", 0, 0, 120, function() window:MoveItem() end, "primary", 40),
         "TOPRIGHT", -14, -14)
     UI.Tooltip(self.move, "Move item", "Move the selected item by the distance, then save it.")
+    self.undo = anchor(UI.Button(body, "Undo", 0, 0, 80, function() window:UndoMove() end, nil, 40),
+        "TOPRIGHT", self.move, "TOPLEFT", -8, 0)
+    UI.Tooltip(self.undo, "Undo", "Move the selected item back by the distance. If its move was the last one stopped partway, only that part goes back.")
     -- While an item moves, Stop takes the check's place.
     self.moveStop = anchor(UI.Button(body, "Stop", 0, 0, 120, function() window:StopMove() end, nil, 40),
-        "TOPRIGHT", self.move, "TOPLEFT", -8, 0)
-    UI.Tooltip(self.moveStop, "Stop", "Stop the move and turn Move on select off. WoW puts the item back.")
+        "TOPRIGHT", self.undo, "TOPLEFT", -8, 0)
+    UI.Tooltip(self.moveStop, "Stop", "Stop the move where the item is and turn Move on select off.")
     self.onSelect = anchor(UI.Check(body, "Move on select", 0, 0, false, function(checked) window:SetMoveOnSelect(checked) end),
-        "TOPRIGHT", self.move, "TOPLEFT", -120, -8)
+        "TOPRIGHT", self.undo, "TOPLEFT", -120, -8)
     self.onSelect:SetLabelWidth(110)
     MHT.Theme.Font(self.onSelect.label, "secondary")
     UI.Tooltip(self.onSelect, "Move on select", "Every item you click in Advanced mode moves by the distance and is saved.")
@@ -124,6 +127,7 @@ function Footer:SetMode(mode)
     end
     for _, widget in ipairs({ self.count, self.clock, self.time, self.timeHint }) do widget:SetShown(not moving) end
     self.move:SetShown(moving)
+    self.undo:SetShown(moving)
     self.onSelect:SetShown(moving)
     self.moveStop:Hide()
     self.laidOut = nil
@@ -132,7 +136,7 @@ end
 
 function Footer:RowWidth()
     if self.mode == "move" then
-        return 14 + 120 + 144 + 14
+        return 14 + 120 + 88 + 144 + 14
     end
     local buttons = 120
     if self.pile:IsShown() then buttons = buttons + 144 end
@@ -219,6 +223,7 @@ function Footer:UpdateMove(mover, busyElsewhere, onSelect, selected)
     self.move:SetEnabled(resumable or idle and not waiting and selected and not mover:IsZero())
     self.move:SetText(moving and "Moving…" or mover.state == "saving" and "Saving…" or resumable and "Continue"
         or waiting and "Click an item" or "Move item")
+    self.undo:SetEnabled(idle and mover:CanUndo())
     self.moveStop:SetShown(moving)
     self.onSelect:SetShown(not moving)
     self.onSelect:SetChecked(onSelect)
