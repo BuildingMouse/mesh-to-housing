@@ -72,7 +72,7 @@ function API:StoredCount(decorID, color)
     if not self:Available() then return nil end
     local entry, stored = self:Stored({ decorID = decorID })
     if not entry then return nil end
-    local count = 0
+    local count = entry.remainingRedeemable or 0
     for _, variant in ipairs(stored) do
         if color ~= "none" or API.DyeKey(variant.dyeSlots) == "" then count = count + variant.numStored end
     end
@@ -87,22 +87,25 @@ function API:BudgetLeft()
 end
 
 -- The source's decor entry and its variants in storage, in any color.
+-- Also gives the undyed variant, which is where unredeemed copies get placed from.
 function API:Stored(source)
     local entryID = { entryType = Enum.HousingCatalogEntryType.Decor, recordID = source.decorID }
     local entry = C_HousingCatalog.GetCatalogEntryInfo(entryID)
     if not entry then return nil, "Item information is not ready. Try again." end
-    local variants = {}
+    local variants, plain = {}, nil
     for _, variant in ipairs(C_HousingCatalog.GetAllVariantInfosForEntry(entryID)) do
         if variant.numStored > 0 then variants[#variants + 1] = variant end
+        if not plain and API.DyeKey(variant.dyeSlots) == "" then plain = variant.entryVariantID end
     end
-    return entry, variants
+    plain = plain or { entryType = entryID.entryType, recordID = entryID.recordID, variantIdentifier = 0 }
+    return entry, variants, plain
 end
 
 function API:Stock(source, color)
-    local entry, stored = self:Stored(source)
+    local entry, stored, plain = self:Stored(source)
     if not entry then return nil, stored end
     local signature = API.DyeKey(source.dyeSlots)
-    color = color or MHT.preferences and MHT.preferences.storageColor or "same"
+    color = color or MHT.preferences and MHT.preferences.storageColor or "any"
     if color == "none" then signature = "" end
     local stock = { count = 0, variants = {}, name = entry.name, cost = entry.placementCost }
     for _, variant in ipairs(stored) do
@@ -110,6 +113,12 @@ function API:Stock(source, color)
             stock.count = stock.count + variant.numStored
             stock.variants[#stock.variants + 1] = variant.entryVariantID
         end
+    end
+    -- Some copies only become real when first placed. Storage counts them, but no variant does, and they come undyed.
+    local redeemable = entry.remainingRedeemable or 0
+    if redeemable > 0 and (color == "any" or signature == "") then
+        stock.count = stock.count + redeemable
+        stock.variants[#stock.variants + 1] = plain
     end
     return stock
 end
