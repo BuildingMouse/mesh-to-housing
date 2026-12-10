@@ -6,8 +6,8 @@ local Layout, Plan, Rotation = MHT.Layout, MHT.Plan, MHT.Rotation
 -- Two straight legs joined by a curve. Items run along the path with their
 -- tops pointing along it.
 Arch.Presets = {
-    rounded = { count = 14, scale = 1, width = 5.84, legHeight = 8, rise = 3.19 },
-    pointed = { count = 14, scale = 1, width = 5.84, legHeight = 6.4, rise = 5.4 },
+    rounded = { count = 14, scale = 1, width = 5.84, legHeight = 7.08, rise = 3.19 },
+    pointed = { count = 14, scale = 1, width = 5.84, legHeight = 5.16, rise = 5.4 },
 }
 
 Arch.Defaults = MHT.Util.Copy(Arch.Presets.rounded)
