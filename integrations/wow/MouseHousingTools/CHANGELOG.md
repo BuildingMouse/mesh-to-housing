@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta3
+
+- The Move tab has undo.
+- Items you own but haven't placed yet now count as in storage, so builds can use them.
+- Builds now use stored items in any color by default.
+
 ## 1.0.0-beta2
 
 - Items no longer jump back when WoW saves in the middle of a build.
