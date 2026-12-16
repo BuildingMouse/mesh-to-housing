@@ -131,14 +131,17 @@ function CameraWatch:WatchKeys(rules)
     self.watched = watched
 end
 
--- Bindings name keys with their modifiers, such as SHIFT-A. WoW uses the plain key when the
--- combination has no binding of its own.
+local function Bound(key)
+    if (GetBindingAction(key) or "") ~= "" then return true end
+    return (GetBindingAction(key, false, Enum.BindingContext.HousingEditor) or "") ~= ""
+end
+
 function CameraWatch:KeyDown(key)
     if not self.mode or MODIFIERS[key] then return end
     local full = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
         .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
     local kind = self.watched[full]
-    if not kind and full ~= key and (GetBindingAction(full) or "") == "" then kind = self.watched[key] end
+    if not kind and full ~= key and not Bound(full) then kind = self.watched[key] end
     if kind then self:Used(kind) end
 end
 
