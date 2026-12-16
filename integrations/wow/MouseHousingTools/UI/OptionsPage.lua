@@ -100,7 +100,7 @@ function OptionsPage:CreateKeys(page)
         self.rows[i] = row
     end
     local y = 60 + #MHT.BindingActions * 36
-    local footnote = UI.Muted(panel, "Same as Options > Key Bindings > Mouse Housing Tools.", 18, y)
+    local footnote = UI.Muted(panel, "They work in the housing editor only. Same as Options > Key Bindings > Mouse Housing Tools.", 18, y)
     footnote:SetPoint("TOPRIGHT", -18, -y)
 end
 
@@ -173,6 +173,11 @@ function OptionsPage:OnInput(input)
         return
     end
     local key = GetConvertedKeyOrButton(input)
+    -- Alt, Ctrl and Shift
+    if IsMetaKey(key) then
+        self.window.footer:SetNote(GetBindingText(key) .. " only works together with another key.")
+        return
+    end
     if IsKeyPressIgnoredForBinding(key) then return end
     self:StopListening()
     self:Bind(pending.row.action, pending.slot, CreateKeyChordStringUsingMetaKeyState(key))
