@@ -76,11 +76,9 @@ function Footer.New(window, parent)
         "TOPRIGHT", self.move, "TOPLEFT", -8, 0)
     UI.Tooltip(self.undo, "Undo", "Move the selected item back by the distance. If its move was the last one stopped partway, only that part goes back.")
     -- While an item moves, Stop takes the check's place.
-    self.moveStop = anchor(UI.Button(body, "Stop", 0, 0, 120, function() window:StopMove() end, nil, 40),
-        "TOPRIGHT", self.undo, "TOPLEFT", -8, 0)
+    self.moveStop = UI.Button(body, "Stop", 0, 0, 120, function() window:StopMove() end, nil, 40)
     UI.Tooltip(self.moveStop, "Stop", "Stop the move where the item is and turn Move on select off.")
-    self.onSelect = anchor(UI.Check(body, "Move on select", 0, 0, false, function(checked) window:SetMoveOnSelect(checked) end),
-        "TOPRIGHT", self.undo, "TOPLEFT", -120, -8)
+    self.onSelect = UI.Check(body, "Move on select", 0, 0, false, function(checked) window:SetMoveOnSelect(checked) end)
     self.onSelect:SetLabelWidth(110)
     MHT.Theme.Font(self.onSelect.label, "secondary")
     UI.Tooltip(self.onSelect, "Move on select", "Every item you click in Advanced mode moves by the distance and is saved.")
@@ -158,6 +156,16 @@ function Footer:Resize()
     self.frame:SetHeight(stacked and 158 or compact and 104 or 78)
     self.start:SetPoint("TOPRIGHT", -14, stacked and -58 or -14)
     self.move:SetPoint("TOPRIGHT", -14, stacked and -58 or -14)
+    self.onSelect:ClearAllPoints()
+    self.moveStop:ClearAllPoints()
+    if stacked then
+        local label = math.min(self.onSelect.label:GetStringWidth(), self.onSelect.label:GetWidth())
+        self.onSelect:SetPoint("TOPRIGHT", -(14 + 3 + label), -22)
+        self.moveStop:SetPoint("TOPRIGHT", -14, -14)
+    else
+        self.onSelect:SetPoint("TOPRIGHT", self.undo, "TOPLEFT", -120, -8)
+        self.moveStop:SetPoint("TOPRIGHT", self.undo, "TOPLEFT", -8, 0)
+    end
     local barWidth = compact and width or width - 394
     self.progress:SetPoint("TOPLEFT", 14, -barY)
     self.progress:SetLength(barWidth)

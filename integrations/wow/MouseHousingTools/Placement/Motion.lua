@@ -144,6 +144,10 @@ function Motion:NoteSaved(guid)
     if self.queue and guid == self.guid and not next(self.active) then self.savedAt = clock() end
 end
 
+function Motion.SaveWait()
+    return SAVE_WAIT + math.min(ping(), ANSWER_TIMEOUT)
+end
+
 function Motion:SettleTime()
     return SETTLE + math.min(ping(), ANSWER_TIMEOUT)
 end
