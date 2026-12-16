@@ -487,7 +487,7 @@ function Window:WatchMoveSelection()
     local guid = item and item.decorGUID
     if guid == self.moveItemGUID then return end
     self.moveItemGUID = guid
-    self.moveItemName = item and (item.name or ("Decor item " .. tostring(item.decorID)))
+    self.moveItemName = item and (item.name or MHT.ItemProfiles.Name(item.decorID))
     if not self.mover:Busy() and guid ~= self.moveNoteGUID then
         self.moveNoteGUID = nil
         self:SetStatus(self:MoveState())

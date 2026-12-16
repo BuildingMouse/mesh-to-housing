@@ -19,7 +19,8 @@ function ItemProfiles.Logged(decorID)
 end
 
 function ItemProfiles.Name(decorID)
-    return ItemProfiles.Logged(decorID).name or ("Decor item " .. decorID)
+    local name = MHT.Housing and MHT.Housing:ItemName(decorID)
+    return name or ItemProfiles.Logged(decorID).name or ("Decor item " .. decorID)
 end
 
 local function point(value)
