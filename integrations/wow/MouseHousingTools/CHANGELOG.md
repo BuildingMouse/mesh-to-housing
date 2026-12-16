@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0
+
+- Before a build, the preview shows which way to point the camera.
+- Key binds are now housing editor only.
+- The Move tab keeps the item selected after a move or undo, and plays the sound once it's saved.
+- New mouse tips for undo and camera positioning.
+- Fixed interface bugs.
+
 ## 1.0.0-beta3
 
 - The Move tab has undo.
