@@ -111,6 +111,7 @@ function Placement:Start(plan, stage)
         self.carried, self.copiesCreated = prepared, prepared.count
     end
 
+    pcall(self.api.GridDone, self.api)
     self.saved = self.api:SaveSettings()
     if self.carried and self.carried.unmoved then
         self:FixUnmovedCopy(self.carried.unmoved)
@@ -123,6 +124,7 @@ function Placement:Start(plan, stage)
 
     if self.fromPile then
         self.api:UsePlacementSettings()
+        self:ShowBuildGrid(true)
         self:BeginSelectionPhase()
     else
         self:SetState("arming", "Hover the item to copy and hold the cursor still.")
@@ -198,6 +200,7 @@ function Placement:End(message)
     self.state = "idle"
     if ownEditing then pcall(self.api.Cancel, self.api) end
     if self.saved then pcall(self.api.RestoreSettings, self.api, self.saved) end
+    if self.api:Active() then pcall(self.api.GridDone, self.api) end
 
     message = message or endMessage(self)
     if self.stage == "preparing" then message = message .. " " .. copiesPlaced(self.copiesCreated) end

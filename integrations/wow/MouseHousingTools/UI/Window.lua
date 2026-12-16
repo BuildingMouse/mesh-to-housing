@@ -62,6 +62,7 @@ function Window.New(settings, uiState, hadSettings)
     self:RestoreBuild()
     self:FitToBuild()
     self.tutorial = MHT.Tutorial.New(self)
+    self.placement.cameraTip = function() return self.tutorial:Waiting("camera") end
     self:Refresh()
     self.frame:Hide()
     return self
@@ -582,8 +583,10 @@ function Window:UpdateProgress(reset)
     if self.mode == "move" then
         footer:SetProgress(nil)
         self.preview:SetItemLooks({})
+        self.preview:SetCone(false)
         return
     end
+    self.preview:SetCone(not placement:HasSession() or placement.stage ~= "preparing" and placement:Completed() == 0)
     local running = not reset and (placement:Busy() or placement:HasSession()) and placement.plan ~= nil
     local plan = running and placement.plan or self.plan
     local total = plan and #plan.items or 0
@@ -676,6 +679,7 @@ function Window:Update(elapsed)
     end
     -- The storage stays up until the item to copy is chosen, since the player may still need to place it.
     self.chrome:SetSuppressed(self.placement:Busy() and self.placement.state ~= "arming")
+    if self.placement:HasSession() then pcall(MHT.Housing.WatchGrid, MHT.Housing) end
     -- The tips are extra, so a mistake in them must not stop a build.
     local ok, reason = pcall(self.tutorial.Update, self.tutorial, elapsed)
     if not ok then self.tutorial:Fail(reason) end
