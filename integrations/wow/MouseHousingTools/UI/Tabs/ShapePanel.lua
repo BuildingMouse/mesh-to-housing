@@ -313,9 +313,8 @@ function ShapePanel:Refresh()
     local shape = MHT.Layout.Shapes[settings.shape]
     local selected = self.window.uiState.shapeItemID
     local decorID = selected or shape.Item or MHT.ItemProfiles.DEFAULT_DECOR_ID
-    local profile = MHT.ItemProfiles.Logged(decorID)
     self.useSelected:SetChecked(selected ~= nil)
-    local name = MHT.Housing:ItemName(decorID) or profile.name or ("Decor item " .. decorID)
+    local name = MHT.ItemProfiles.Name(decorID)
     self.itemName:SetText((selected and "" or "Default: ") .. name)
     self.shapePicker:SetValue(settings.shape)
     self.countLabel:SetText(COUNT_LABELS[settings.shape] or "Item count")
