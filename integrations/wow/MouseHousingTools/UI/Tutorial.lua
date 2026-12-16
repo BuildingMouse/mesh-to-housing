@@ -102,6 +102,13 @@ STEPS.moveButton = {
     done = function(self) return self.window.mover.state == "moving" end,
 }
 
+STEPS.moveUndo = {
+    text = "You can press Undo to move it back.",
+    mark = function(w) return { w.footer.undo } end,
+    ready = function(self) return not self.window.mover:Busy() end,
+    done = function(self) return self.window.mover.undone == true end,
+}
+
 STEPS.moveSmall = {
     text = "You can make the window smaller here.",
     mark = function(w) return { w.sizeButton } end,
@@ -261,7 +268,7 @@ STEPS.moveCapture = {
 
 local TRACKS = {
     shapes = { "welcome", "shape", "knobs", "room", "time", "build" },
-    move = { "welcome", "moveDistance", "moveButton", "moveSmall", "moveOnSelect", "moveClick", "moveDone", "moveBig" },
+    move = { "welcome", "moveDistance", "moveButton", "moveUndo", "moveSmall", "moveOnSelect", "moveClick", "moveDone", "moveBig" },
 }
 
 local SITUATIONS = { "shortage", "cursor", "stack", "aside", "fast", "ready", "readyBuild", "camera", "fromPile",

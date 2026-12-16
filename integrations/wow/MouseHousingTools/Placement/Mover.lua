@@ -74,22 +74,22 @@ function Mover:StillSelected(guid)
     return selected and selected.decorGUID == guid
 end
 
-function Mover:Move(clicked)
+function Mover:Move()
     if self:Busy() then return nil, "Wait for the current move to finish." end
     if not self:Advanced() then return nil, "Switch to Advanced mode and select an item." end
     local selected = self.api:Selected()
     if self:IsZero() then return nil, "Set a distance first, or capture one." end
     if not selected then return nil, "Select an item first." end
-    self:Begin(selected.decorGUID, MHT.Util.Copy(self.shift), { x = 0, y = 0, z = 0 }, "Item moved.", clicked)
+    self:Begin(selected.decorGUID, MHT.Util.Copy(self.shift), { x = 0, y = 0, z = 0 }, "Item moved.")
     return true
 end
 
 -- An undo is a move the other way. Either kind keeps how far the item was from where it started.
-function Mover:Begin(guid, shift, before, done, clicked)
+function Mover:Begin(guid, shift, before, done)
     self.guid, self.handled, self.resume = guid, guid, nil
     self.trip = { shift = shift, before = before, done = done }
     self.state = "moving"
-    self.motion:Shift(shift, guid, function() self:Save(done, clicked) end)
+    self.motion:Shift(shift, guid, function() self:Save(done, true) end)
     self.notify("Moving the item...")
 end
 
@@ -129,6 +129,7 @@ function Mover:Undo()
     local back = {}
     for axis, value in pairs(made) do back[axis] = -value end
     self:Begin(selected.decorGUID, back, MHT.Util.Copy(made), "Move undone.")
+    self.undone = true
     return true
 end
 
@@ -148,20 +149,33 @@ function Mover:StopHere(message)
     self.made, self.cut = self:Made(self.motion:Checkpoint()), true
     self.motion:Stop()
     self.notify(message, true)
-    self.state, self.age, self.done, self.cue = "saving", 0, message, nil
-    self.api:Commit()
+    self:AwaitSave(message)
 end
 
--- A move started by a click asks for the next click once it's saved.
-function Mover:Save(done, cue)
-    self.state, self.age, self.done, self.cue = "saving", 0, done, cue
+-- wait for WoW to save the item
+function Mover:AwaitSave(done, cue)
+    self.state, self.age, self.done, self.cue, self.sent = "saving", 0, done, cue, false
+end
+
+-- A finished move plays the click sound once it's saved.
+function Mover:Save(done, cue, now)
+    self:AwaitSave(done, cue)
     self.made, self.cut = self.trip and self:Made(nil), false
     self.notify("Saving the item...")
-    self.api:Commit()
+    if now then self:SendSave() end
+end
+
+function Mover:SendSave()
+    self.sent, self.age = true, 0
+    if self:StillSelected(self.guid) then
+        self.api:Commit()
+    else
+        self:Finish("The item was let go before WoW saved it.")
+    end
 end
 
 function Mover:Finish(message)
-    self.state, self.age, self.done, self.pendingResume, self.cue = "idle", nil, nil, nil, nil
+    self.state, self.age, self.done, self.pendingResume, self.cue, self.sent = "idle", nil, nil, nil, nil, nil
     self.trip, self.made, self.cut = nil, nil, nil
     self.notify(message)
 end
@@ -186,7 +200,7 @@ function Mover:Continue()
     local checkpoint, trip = self.resume.checkpoint, self.resume.trip
     self.guid, self.handled, self.resume, self.trip = self.resume.guid, self.resume.guid, nil, trip
     self.state = "moving"
-    self.motion:Resume(checkpoint, self.guid, function() self:Save(trip.done) end)
+    self.motion:Resume(checkpoint, self.guid, function() self:Save(trip.done, true) end)
     self.notify("Moving the item...")
     return true
 end
@@ -199,7 +213,6 @@ function Mover:Stop(message)
     elseif self.state == "moving" then
         self:StopHere(message or "Move stopped.")
     elseif self.state == "saving" then
-        -- The save was already sent, so the item most likely stays where it is.
         if self.made then self:Remember(self.guid, self.made, self.cut) end
         self:Finish(message)
     else
@@ -249,7 +262,7 @@ function Mover:CaptureStopped(reason)
     end
     for axis, value in pairs(captured) do self.shift[axis] = value end
     if self:StillSelected(self.guid) then
-        self:Save(reason and "The distance was kept." or "Ready to move.")
+        self:Save(reason and "The distance was kept." or "Ready to move.", nil, true)
     else
         self:Finish((reason and reason .. " " or "") .. "The distance was kept, but the item moved back.")
     end
@@ -279,8 +292,7 @@ function Mover:CameraUsed(kind)
         self.made, self.cut = self:Made(checkpoint), true
         self.motion:Stop()
         self.notify(message, true)
-        self.state, self.age, self.done, self.cue = "saving", 0, message, nil
-        self.api:Commit()
+        self:AwaitSave(message)
         return message
     end
 end
@@ -306,7 +318,7 @@ function Mover:WatchSelection()
         self.seen = self.seen + 1
         if self.seen >= 2 then
             self.clicked = false
-            local moved, reason = self:Move(true)
+            local moved, reason = self:Move()
             if not moved then self.notify(reason) end
         end
     end
@@ -337,6 +349,7 @@ function Mover:Update(elapsed, watch)
         if not ok then self:Halt(MHT.Util.ErrorText(reason)) end
     elseif self.state == "saving" then
         self.age = self.age + elapsed
+        if not self.sent and self.age > MHT.Motion.SaveWait() then self:SendSave() return end
         if self.age > SAVE_TIMEOUT then self:Finish("The game didn't confirm the save.") end
     elseif watch then
         self:WatchSelection()
