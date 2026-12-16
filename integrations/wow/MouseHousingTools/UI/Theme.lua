@@ -123,6 +123,7 @@ end
 Theme.THUMB = MEDIA .. "Thumb.tga"
 Theme.BUBBLE_TAIL = MEDIA .. "BubbleTail.tga"
 Theme.BUBBLE_CLOSE = MEDIA .. "BubbleClose.tga"
+Theme.HIGHLIGHT_RING = MEDIA .. "HighlightRing.tga"
 
 -- Icons are white, so they can take any color.
 function Theme.Icon(parent, name, size, x, y)

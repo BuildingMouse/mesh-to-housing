@@ -106,11 +106,19 @@ function Placement:Build()
         self:SendSave(item, "Saving the item...")
         return true
     end
+    local starting = self.stage ~= "building"
     self.stage, self.pauseRequested = "building", false
     self.saved = self.api:SaveSettings()
     self.api:UsePlacementSettings()
+    self:ShowBuildGrid(starting)
     self:BeginSelectionPhase()
     return true
+end
+
+-- to show the grid in the tutorial for camera alignment
+function Placement:ShowBuildGrid(starting)
+    if starting then self.tipGrid = self.cameraTip ~= nil and self.cameraTip() end
+    if self.tipGrid then self.api:WantGrid(true) else pcall(self.api.GridDone, self.api) end
 end
 
 function Placement:BeginSelectionPhase()
@@ -180,6 +188,10 @@ function Placement:HandleSelectedCopy(selected)
     end
 
     self.lastRejectedGUID = nil
+    if self.state == "select" and self:Completed() == 0 and self.cameraTip and self.cameraTip() then
+        self:SetState("aligning", "Line up your camera, then close the tip.")
+        return
+    end
     self.activeGUID = guid
     local item, index = self:Current()
     local checkpoint = item.state == "stopped" and item.checkpoint or nil
@@ -460,6 +472,16 @@ State.select = { waits = true, click = true, update = function(self)
     local selected = self.api:Selected()
     if self.staleGUID and (not selected or selected.decorGUID ~= self.staleGUID) then self.staleGUID = nil end
     if selected and not self.staleGUID then self:HandleSelectedCopy(selected) end
+end }
+
+State.aligning = { waits = true, update = function(self)
+    if not inAdvancedMode(self) then return end
+    local selected = self.api:Selected()
+    if not selected then
+        self:SetState("select", self:SelectMessage())
+    elseif not self.cameraTip() then
+        self:HandleSelectedCopy(selected)
+    end
 end }
 
 State.moving = { waits = true, watch = Placement.CheckBuildContext, saved = Placement.EditConfirmed,

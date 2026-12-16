@@ -186,6 +186,14 @@ STEPS.readyBuild = {
     mark = function(w) return { w.footer.start } end,
 }
 
+STEPS.camera = {
+    when = function(self) return building(self) and placement(self).state == "aligning" end,
+    text = "Please point your camera straight at the pile, lined up with the grid, like in the preview. "
+        .. "I'll start when you close this.",
+    near = function(w) return { w.preview.frame } end,
+    markClose = true,
+}
+
 STEPS.fromPile = {
     when = function(self)
         local p = placement(self)
@@ -256,8 +264,8 @@ local TRACKS = {
     move = { "welcome", "moveDistance", "moveButton", "moveSmall", "moveOnSelect", "moveClick", "moveDone", "moveBig" },
 }
 
-local SITUATIONS = { "shortage", "cursor", "stack", "aside", "fast", "ready", "readyBuild", "fromPile", "handsOff",
-    "paused", "pause", "shift", "finished", "moveWaiting", "moveCapture" }
+local SITUATIONS = { "shortage", "cursor", "stack", "aside", "fast", "ready", "readyBuild", "camera", "fromPile",
+    "handsOff", "paused", "pause", "shift", "finished", "moveWaiting", "moveCapture" }
 local IS_SITUATION = {}
 for _, id in ipairs(SITUATIONS) do IS_SITUATION[id] = true end
 
@@ -323,6 +331,10 @@ end
 
 function Tutorial:SeeTrack()
     for _, id in ipairs(TRACKS[self.window.mode] or {}) do self.state.seen[id] = true end
+end
+
+function Tutorial:Waiting(id)
+    return self.enabled and not self.failed and not self.state.seen[id]
 end
 
 function Tutorial:Restart()
@@ -505,6 +517,7 @@ end
 function Tutorial:Show(step)
     local w, guide = self.window, self.guide
     local text = type(step.text) == "function" and step.text(self) or step.text
+    guide:HighlightClose(step.markClose == true)
     if not w.frame:IsShown() then
         if not step.warning then
             guide:Hide()

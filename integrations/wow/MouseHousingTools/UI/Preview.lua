@@ -8,12 +8,11 @@ MHT.Preview = Preview
 local SOURCE_OPACITY, SEAM_OPACITY = 0.12, 0.3
 local PILE_DOT = 10
 local MIN_ZOOM, MAX_ZOOM = 0.2, 8
--- Past this many outline edges, outlines redraw at most this often, in seconds.
+-- Past this many outline edges, outlines redraw at most this often (seconds).
 local BUSY_EDGES, BUSY_INTERVAL = 180, 0.15
 -- A draw slower than this, in milliseconds, makes the preview draw less.
 local SLOW_DRAW = 30
--- Past these many outline edges, full quality drops hidden lines, then outlines.
--- A box has 12, so these match 50 and 150 boxes.
+-- Big shapes stop hiding lines, then only draw points.
 local HIDDEN_EDGES, OUTLINE_EDGES = 600, 1800
 local HIDDEN_PREVIEW_LINES, PREVIEW_LINES = 3000, 6000
 -- Milliseconds of drawing per frame. Longer draws go on in the next frame.
@@ -22,6 +21,10 @@ local LEVELS = { full = "hidden", simplified = "outlines", points = "points" }
 local WORK = { hidden = 3, outlines = 2, points = 1 }
 local PREVIEW_LINE = {}
 local NO_EDGES = {}
+-- The cone for the camera guidance
+local CONE_LINE = { color = "gold", opacity = 0.9, thickness = 2 }
+local CONE_SPREAD, CONE_STEPS = math.rad(25), 8
+local PLAYER_DOT = 9
 
 -- Each kind of plan starts from its own angle.
 local VIEWS = {
@@ -60,10 +63,12 @@ end
 local function styleLine(line, segment)
     local colors = MHT.Theme.Colors
     local owner, look = segment.owner, segment.owner.look
-    local color = owner.room and colors.room or look and colors[look.color] or colors.preview
-    local opacity = owner.room and owner.opacity or owner.source and SOURCE_OPACITY or look and look.opacity or 1
+    local color = owner.color and colors[owner.color] or owner.room and colors.room or look and colors[look.color]
+        or colors.preview
+    local opacity = (owner.room or owner.color) and owner.opacity or owner.source and SOURCE_OPACITY
+        or look and look.opacity or 1
     if segment.seam then opacity = opacity * (look and look.seams or SEAM_OPACITY) end
-    line:SetThickness(look and look.thickness or (owner.room or segment.seam) and 0.75 or 1)
+    line:SetThickness(owner.thickness or look and look.thickness or (owner.room or segment.seam) and 0.75 or 1)
     line:SetColorTexture(color[1], color[2], color[3], color[4] * opacity)
 end
 
@@ -78,11 +83,27 @@ local function stylePoint(point, drawn)
     point:SetColorTexture(color[1], color[2], color[3], color[4] * opacity)
 end
 
--- The room stands with the pile at the middle of its front wall, just far enough in for the forward arrow.
-local function roomPlace(plan, room)
+-- The cone's outline on the floor.
+local function coneOutline(plan, pointMode)
+    local d = plan.dimensions
+    local reach = math.max(d[1], d[2], 1)
+    local front = pointMode and 0 or -d[2] / 2 - reach * 0.1
+    local length = reach * 2.5
+    local apex = { 0, front - length }
+    local outline = { apex }
+    for step = 0, CONE_STEPS do
+        local angle = -CONE_SPREAD + 2 * CONE_SPREAD * step / CONE_STEPS
+        outline[#outline + 1] = { math.sin(angle) * length, apex[2] + math.cos(angle) * length }
+    end
+    outline[#outline + 1] = apex
+    return outline
+end
+
+local function roomPlace(plan, room, cone)
     local d = plan.dimensions or { 1, 1, 1 }
     local source = plan.source or { x = 0, y = 0, z = 0 }
     local front = source.y - d[2] / 2 - math.min(d[1], d[2]) * 0.45 * 1.25 - 1
+    if cone then front = math.min(front, source.y + cone[1][2] - 0.5) end
     return { middle = { source.x, front + room.depth / 2 }, floor = source.z - d[3] / 2 }
 end
 
@@ -94,6 +115,14 @@ function Preview.New(parent, compact)
     MHT.Theme.Font(self.originDot, "title")
     self.originDot:SetText("●")
     self.originDot:SetTextColor(unpack(MHT.Theme.Colors.muted))
+    local gold = MHT.Theme.Colors.gold
+    self.playerDot = self.frame:CreateTexture(nil, "OVERLAY")
+    self.playerDot:SetSize(PLAYER_DOT, PLAYER_DOT)
+    self.playerDot:SetColorTexture(gold[1], gold[2], gold[3], gold[4])
+    self.playerLabel = self.frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    MHT.Theme.Font(self.playerLabel, "label")
+    self.playerLabel:SetText("You")
+    self.playerLabel:SetTextColor(gold[1], gold[2], gold[3], gold[4])
     self.offText = MHT.UI.Muted(self.frame, "The preview is off.", 12, 12)
     self.offText:Hide()
     self.detailNote = MHT.UI.Muted(self.frame, "", 12, 12)
@@ -299,6 +328,13 @@ function Preview:SetPlan(plan, points, view)
     if changed then self:ResetView() else self:Draw() end
 end
 
+function Preview:SetCone(shown)
+    shown = shown and true or false
+    if shown == (self.cone or false) then return end
+    self.cone, self.framing = shown, nil
+    self:Draw()
+end
+
 function Preview:SetRoom(id)
     self.roomID, self.framing = id, nil
     self:Draw()
@@ -356,6 +392,8 @@ function Preview:Clear()
     for _, line in ipairs(self.lines) do line:Hide() end
     for _, point in ipairs(self.points) do point:Hide() end
     self.originDot:Hide()
+    self.playerDot:Hide()
+    self.playerLabel:Hide()
 end
 
 function Preview:Paint()
@@ -429,6 +467,15 @@ function Preview:Paint()
         end
     end
 
+    local cone = self.cone and not self.compact and plan.dimensions and coneOutline(plan, pointMode)
+    if cone then
+        local z = floor or source and source.z or 0
+        for _, corner in ipairs(cone) do
+            local point = { corner[1], corner[2], z }
+            include(point, project(point), true)
+        end
+    end
+
     local framing = not self.compact and self.framing
     if not framing then
         local view = self:View()
@@ -461,13 +508,19 @@ function Preview:Paint()
     local room = not self.compact and MHT.Rooms.Get(self.roomID)
     floor = framing.floor
     if room then
-        local place = roomPlace(plan, room)
+        local place = roomPlace(plan, room, cone)
         floor = place.floor
         for _, line in ipairs(MHT.Rooms.Lines(room, place.middle, floor, self.yaw)) do
             extra[#extra + 1] = { a = toScreen(line.a), b = toScreen(line.b), owner = ROOM_LINES[line.style] }
         end
     end
-    if not self.compact and plan.dimensions then
+    if cone then
+        local z = floor + 0.002
+        for i = 1, #cone - 1 do
+            local a, b = cone[i], cone[i + 1]
+            extra[#extra + 1] = { a = toScreen({ a[1], a[2], z }), b = toScreen({ b[1], b[2], z }), owner = CONE_LINE }
+        end
+    elseif not self.compact and plan.dimensions then
         -- An arrow on the floor in front of the start shows which way is forward.
         local d = plan.dimensions
         local size = math.min(d[1], d[2]) * 0.45
@@ -543,6 +596,15 @@ function Preview:Paint()
         line:Show()
     end
     self.painted, self.segments, self.pointShapes = plan, segments, pointMode and shapes or nil
+    if cone then
+        local x, y = screen(project({ cone[1][1], cone[1][2], floor }))
+        self.playerDot:ClearAllPoints()
+        self.playerDot:SetPoint("CENTER", self.frame, "BOTTOMLEFT", x, y)
+        self.playerDot:Show()
+        self.playerLabel:ClearAllPoints()
+        self.playerLabel:SetPoint("TOP", self.frame, "BOTTOMLEFT", x, y - PLAYER_DOT)
+        self.playerLabel:Show()
+    end
     if self.compact or source or room then return end
     local x, y = screen(project({ 0, 0, 0 }))
     self.originDot:ClearAllPoints()

@@ -37,6 +37,7 @@ local function initialize()
     local db = MouseHousingToolsDB
 
     MHT.Preferences.Load(db)
+    MHT.Housing:Load(db)
     local hadSettings = db.settings ~= nil
     db.settings = MHT.Layout.Load(db.settings or {})
     db.ui = db.ui or {}
@@ -126,6 +127,11 @@ events:SetScript("OnEvent", function(_, event, ...)
 
     MHT.Motion.NoteSelection(event, ...)
     stopOnError(MHT.window.OnEvent, MHT.window, event, ...)
+
+    local placement = MHT.window.placement
+    if (event == "HOUSE_EDITOR_MODE_CHANGED" or event == "PLAYER_ENTERING_WORLD") and not placement:Busy() then
+        pcall(MHT.Housing.RestoreLeftover, MHT.Housing, placement:HasSession())
+    end
 
     if event == "HOUSE_EDITOR_MODE_CHANGED"
         or event == "PLAYER_ENTERING_WORLD"

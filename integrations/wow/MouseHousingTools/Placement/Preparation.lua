@@ -76,6 +76,7 @@ function Placement:UpdateArming(elapsed)
         return
     end
     self.api:UsePlacementSettings()
+    self.api:WantGrid(false)
     self.cursor = { x = x, y = y }
     self:SetState("basic", PREPARING)
     self:EnsureMode("BasicDecor")
@@ -163,6 +164,7 @@ end
 function Placement:FixUnmovedCopy(unmoved)
     self.source, self.pile, self.asideTotal, self.fixingAside = unmoved.source, "aside", unmoved.asideTotal, true
     self.api:UsePlacementSettings()
+    self.api:WantGrid(false)
     self:BeginAside("Click the copy that wasn't moved aside yet. It moves aside.")
 end
 
@@ -179,6 +181,7 @@ function Placement:PileReady()
     self.cursor = nil
     self.cursorAway, self.returnHold = false, nil
     pcall(self.api.RestoreSettings, self.api, self.saved)
+    pcall(self.api.GridDone, self.api)
     self.saved = nil
     self.stage = "ready"
     if self.carried then
@@ -247,6 +250,7 @@ function Placement:ContinuePreparation()
     if not self.api:Active() then return nil, "Open the housing editor first." end
     self.saved = self.api:SaveSettings()
     self.api:UsePlacementSettings()
+    self.api:WantGrid(false)
     self.copyRetries, self.retryDelay, self.retryWaited = 0, nil, 0
     self.cursorAway, self.returnHold, self.modeRequest = false, nil, nil
     local landed = self.landedWhilePaused

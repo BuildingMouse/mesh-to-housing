@@ -14,6 +14,7 @@ local SHADOW = 1
 local BADGE, BADGE_INSET = 24, 5
 local MAX_TEXT, MIN_TEXT, SKIP_HEIGHT, SKIP_GAP = 250, 60, 20, 4
 local HIGHLIGHT_PAD = 5
+local RING = 32
 local CORNER_X, CORNER_Y = 40, 140
 
 local function textButton(parent, text, onClick)
@@ -28,6 +29,14 @@ local function textButton(parent, text, onClick)
     button:SetScript("OnLeave", function() label:SetTextColor(unpack(SOFT_INK)) end)
     button:SetScript("OnClick", onClick)
     return button
+end
+
+local function pulse(frame)
+    local time = 0
+    frame:SetScript("OnUpdate", function(_, elapsed)
+        time = time + elapsed
+        frame:SetAlpha(0.6 + 0.4 * math.sin(time * 4))
+    end)
 end
 
 -- The guide lives beside the window, so warnings can show while it's closed.
@@ -80,6 +89,17 @@ function Guide.New(parent, window, onClose, onSkip)
     close:SetScript("OnLeave", function() cross:SetVertexColor(unpack(INK)) end)
     close:SetScript("OnClick", onClose)
     self.close = close
+    local closeGlow = CreateFrame("Frame", nil, close)
+    closeGlow:SetSize(RING, RING)
+    closeGlow:SetPoint("CENTER")
+    closeGlow:EnableMouse(false)
+    local ring = closeGlow:CreateTexture(nil, "OVERLAY")
+    ring:SetTexture(Theme.HIGHLIGHT_RING)
+    ring:SetAllPoints(closeGlow)
+    Theme.Unsnapped(ring)
+    closeGlow:Hide()
+    pulse(closeGlow)
+    self.closeGlow = closeGlow
     self.skip = textButton(bubble, "Skip tips", onSkip)
 
     local highlight = CreateFrame("Frame", nil, window)
@@ -88,11 +108,7 @@ function Guide.New(parent, window, onClose, onSkip)
     highlight:EnableMouse(false)
     Theme.Skin(highlight, "highlight")
     highlight:Hide()
-    local pulse = 0
-    highlight:SetScript("OnUpdate", function(_, elapsed)
-        pulse = pulse + elapsed
-        highlight:SetAlpha(0.6 + 0.4 * math.sin(pulse * 4))
-    end)
+    pulse(highlight)
     self.highlight = highlight
     return self
 end
@@ -210,6 +226,10 @@ function Guide:Highlight(anchor, rect)
         rect.left - left - HIGHLIGHT_PAD, rect.bottom - bottom - HIGHLIGHT_PAD)
     highlight:SetSize(rect.right - rect.left + 2 * HIGHLIGHT_PAD, rect.top - rect.bottom + 2 * HIGHLIGHT_PAD)
     highlight:Show()
+end
+
+function Guide:HighlightClose(on)
+    self.closeGlow:SetShown(on)
 end
 
 function Guide:Hide()

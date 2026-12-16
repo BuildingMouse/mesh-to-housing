@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120107, 120200
 ## Title: Mouse Housing Tools
 ## Category: Housing
 ## IconTexture: Interface\AddOns\MouseHousingTools\Media\Logo.tga

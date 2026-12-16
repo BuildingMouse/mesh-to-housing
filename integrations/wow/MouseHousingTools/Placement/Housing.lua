@@ -224,11 +224,22 @@ function API:EditorKeys()
     return keys
 end
 
+-- Keeps the player's own settings until they're put back
+function API:Load(db)
+    self.db = db
+    self.own = type(db.editorSettings) == "table" and db.editorSettings or nil
+    self.grid = type(db.grid) == "table" and type(db.grid.own) == "table" and db.grid or nil
+end
+
 function API:SaveSettings()
-    return {
-        free = C_HousingBasicMode.IsFreePlaceEnabled(),
-        snap = C_HousingBasicMode.IsGridSnapEnabled(),
-    }
+    if not self.own then
+        self.own = {
+            free = C_HousingBasicMode.IsFreePlaceEnabled(),
+            snap = C_HousingBasicMode.IsGridSnapEnabled(),
+        }
+        if self.db then self.db.editorSettings = self.own end
+    end
+    return self.own
 end
 
 function API:UsePlacementSettings()
@@ -237,7 +248,67 @@ function API:UsePlacementSettings()
 end
 
 function API:RestoreSettings(settings)
+    settings = settings or self.own
     if not settings then return end
     C_HousingBasicMode.SetFreePlaceEnabled(settings.free)
     C_HousingBasicMode.SetGridSnapEnabled(settings.snap)
+    self.own = nil
+    if self.db then self.db.editorSettings = nil end
+end
+
+function API:GridShown()
+    if self:Mode() == Enum.HouseEditorMode.ExpertDecor then return C_HousingExpertMode.IsGridVisible() end
+    return C_HousingBasicMode.IsGridVisible()
+end
+local GRID_SETTLE = 0.5
+
+local function gridNow()
+    return { basic = C_HousingBasicMode.IsGridVisible(), expert = C_HousingExpertMode.IsGridVisible() }
+end
+
+local function applyGrid(api)
+    local grid = api.grid
+    C_HousingBasicMode.SetGridVisible(grid.want)
+    C_HousingExpertMode.SetGridVisible(grid.want)
+    grid.mode, grid.at = api:Mode(), GetTime()
+end
+
+function API:WantGrid(shown)
+    local grid = self.grid
+    if not grid then
+        grid = { own = gridNow() }
+        self.grid = grid
+        if self.db then self.db.grid = grid end
+    end
+    if grid.player then return end
+    grid.want = shown
+    applyGrid(self)
+end
+
+function API:WatchGrid()
+    local grid = self.grid
+    if not grid or grid.player or grid.want == nil or not self:Active() then return end
+    if self:Mode() ~= grid.mode then return applyGrid(self) end
+    if self:GridShown() == grid.want then return end
+    if GetTime() - grid.at < GRID_SETTLE then
+        applyGrid(self)
+    else
+        grid.player = true
+    end
+end
+
+function API:GridDone()
+    local grid = self.grid
+    if not grid then return end
+    self.grid = nil
+    if self.db then self.db.grid = nil end
+    if grid.player or grid.want ~= nil and self:GridShown() ~= grid.want then return end
+    C_HousingBasicMode.SetGridVisible(grid.own.basic)
+    C_HousingExpertMode.SetGridVisible(grid.own.expert)
+end
+
+function API:RestoreLeftover(inSession)
+    if not self:Active() then return end
+    if self.own then self:RestoreSettings() end
+    if not inSession then self:GridDone() end
 end
