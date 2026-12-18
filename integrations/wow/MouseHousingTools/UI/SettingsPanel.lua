@@ -24,7 +24,8 @@ function SettingsPanel.New(window, parent)
     self.scroll, self.body = scroll, body
     scroll:HookScript("OnSizeChanged", function() self:FitBody() end)
     self.sections = {
-        shapes = MHT.ShapePanel.New(window, self, body),
+        shapes = MHT.ShapePanel.New(window, self, body, "shapes"),
+        christmas = MHT.ShapePanel.New(window, self, body, "christmas"),
         sketch = MHT.SketchPanel.New(window, self, body),
         sculpt = MHT.SculptPanel.New(window, self, body),
         move = MHT.MovePanel.New(window, self, body),
