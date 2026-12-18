@@ -335,7 +335,8 @@ function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onCh
     row:SetPoint("TOPLEFT", x, -y)
     row:SetSize(width, 30)
     local caption = UI.Text(row, text, 0, 8, 130)
-    local edit = UI.NumberBox(row, width - 72, 0, 72, value, onChange, limits or { minimum, maximum })
+    local bounds = limits and { limits[1], limits[2], integer = limits.integer } or { minimum, maximum }
+    local edit = UI.NumberBox(row, width - 72, 0, 72, value, onChange, bounds)
     local trackWidth = width - 222
     local slider = CreateFrame("Slider", nil, row)
     slider:SetPoint("TOPLEFT", 136, -10)
@@ -369,7 +370,8 @@ function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onCh
         syncing = true
         slider:SetValue(toSlider(number))
         syncing = false
-        fill:SetFraction(curved and toSlider(number) or (number - minimum) / (maximum - minimum))
+        local span = maximum - minimum
+        fill:SetFraction(curved and toSlider(number) or span > 0 and (number - minimum) / span or 0)
         fill:SetShown(slider:IsEnabled() ~= false and fill.fraction > 0)
     end
     function edit:SetEnabled(enabled)
@@ -379,6 +381,13 @@ function UI.Range(parent, text, x, y, width, minimum, maximum, step, value, onCh
         fill:SetShown(enabled and fill.fraction > 0)
         caption:SetAlpha(enabled and 1 or 0.45)
         caption:SetTextColor(unpack(enabled and Colors.text or Colors.muted))
+    end
+    function edit:SetMaximum(number)
+        maximum = math.max(minimum, number)
+        bounds[2] = maximum
+        syncing = true
+        slider:SetMinMaxValues(curved and 0 or minimum, curved and 1 or maximum)
+        syncing = false
     end
     edit.row, edit.slider = row, slider
     local function commit(number)
@@ -471,6 +480,9 @@ function UI.Dropdown(parent, x, y, width, choices, value, onSelect)
     button.label:SetJustifyH("LEFT")
     button.icon = Theme.Icon(button, "down", 10, width / 2 - 16, 0)
     local menu = UI.Surface(button, width, #choices * 32 + 8, "menu")
+    local holder = parent
+    while holder and holder:GetObjectType() ~= "ScrollFrame" do holder = holder:GetParent() end
+    if holder then menu:SetParent(holder:GetParent()) end
     menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
     menu:SetFrameStrata("TOOLTIP")
     -- The window sets its own strata again when it moves into the editor, which would pull the menu down with it.

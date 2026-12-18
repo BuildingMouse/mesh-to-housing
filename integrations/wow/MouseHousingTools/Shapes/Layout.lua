@@ -8,15 +8,21 @@ local finite = MHT.Util.Finite
 -- Turns shape settings into a plan.
 
 Layout.Solids = {}
-Layout.Shapes, Layout.ShapeOrder = {}, {}
+Layout.Shapes = {}
+Layout.Tabs = {
+    shapes = { key = "shape", order = {} },
+    christmas = { key = "christmasShape", order = {} },
+}
 
 -- Values every shape has, on top of its own.
 local COMMON = { count = 10, scale = 1, itemPitch = 0, itemYaw = 0, itemRoll = 0 }
 local COMMON_RANGES = { count = { 2, 300 }, scale = { 0.2, 2 } }
 
 function Layout.AddShape(shape)
+    shape.tab = shape.tab or "shapes"
     Layout.Shapes[shape.id] = shape
-    Layout.ShapeOrder[#Layout.ShapeOrder + 1] = shape.id
+    local order = Layout.Tabs[shape.tab].order
+    order[#order + 1] = shape.id
 end
 
 function Layout.Defaults(id)
@@ -51,10 +57,15 @@ end
 
 -- Fills in missing values and replaces invalid ones with defaults.
 function Layout.Load(settings)
+    local picks = {}
+    for id, tab in pairs(Layout.Tabs) do picks[tab.key] = id end
     for key in pairs(settings) do
-        if key ~= "shape" and not Layout.Shapes[key] then settings[key] = nil end
+        if not picks[key] and not Layout.Shapes[key] then settings[key] = nil end
     end
-    if not Layout.Shapes[settings.shape] then settings.shape = Layout.ShapeOrder[1] end
+    for key, id in pairs(picks) do
+        local shape = Layout.Shapes[settings[key]]
+        if not (shape and shape.tab == id) then settings[key] = Layout.Tabs[id].order[1] end
+    end
     for id in pairs(Layout.Shapes) do
         local values = type(settings[id]) == "table" and settings[id] or {}
         settings[id] = values
@@ -142,9 +153,7 @@ function Layout.Rings(length, area, count, top, bottom)
     return list
 end
 
-function Layout.Build(settings, dimensions)
-    local id = settings.shape
-    local values = settings[id]
+function Layout.Build(id, values, dimensions)
     local valid, reason = Layout.Validate(id, values)
     if not valid then return nil, reason end
     if not dimensions then return nil, "The item's size is unknown." end
@@ -158,9 +167,12 @@ function Layout.Build(settings, dimensions)
         size[axis] = 0
         for j = 1, 3 do size[axis] = size[axis] + math.abs(turn[axis][j]) * dimensions[j] end
     end
-    local items = shape.Placements(values, size)
+    local items = shape.Placements(values, size, dimensions)
+    -- Upright placements ignore the item rotations.
     if turned then
-        for _, item in ipairs(items) do item.rotation = Rotation.Multiply(item.rotation, turn) end
+        for _, item in ipairs(items) do
+            if not item.upright then item.rotation = Rotation.Multiply(item.rotation, turn) end
+        end
     end
     local forward, lift = (shape.Offset or Layout.InFront)(items, values, dimensions)
     for _, item in ipairs(items) do item.y, item.z = item.y + forward, item.z + lift end

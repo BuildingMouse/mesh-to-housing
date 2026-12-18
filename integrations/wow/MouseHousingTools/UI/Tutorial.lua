@@ -8,7 +8,7 @@ local GAP = 6
 local CURSOR_MARGIN = 40
 local EVENT_SECONDS = 25
 local WARNING_SECONDS = 5
-local WARNING_TIMES = { split = 12, strays = 10, asideShift = 3 }
+local WARNING_TIMES = { split = 12, strays = 10, onSource = 10, asideShift = 3 }
 -- Big aside piles get a Shift hint once a few copies have moved without it.
 local ASIDE_SHIFT_ITEMS = 20
 local ASIDE_SHIFT_AFTER = 3
@@ -295,6 +295,7 @@ local WARNINGS = {
     split = function() return "Looks like your copies aren't all in one spot. Put them in one pile first. The Move tab can help." end,
     asideShift = function() return "You can hold Shift to move the copies aside faster." end,
     strays = function() return "Looks like a copy or two ended up off the pile. Put them back before you build." end,
+    onSource = function() return "A copy or two stayed on the item you copied. Move them onto the pile before you build." end,
 }
 
 -- Warnings that go away as soon as the player does what they ask.
@@ -307,6 +308,7 @@ local WARNING_MARKS = {
     build = function(w) return { w.footer.start } end,
     move = function(w) return { w.footer.move } end,
     split = function(w) return { w.tabs.move } end,
+    onSource = function(w) return { w.tabs.move } end,
 }
 
 -- Setup

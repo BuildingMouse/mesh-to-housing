@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1
+
+- New Christmas tab with a Christmas tree, a spiral garland, a star and snowflakes.
+- The Christmas tree moved there from the Shapes tab and is simpler to set up: height, radius, rings and item size.
+- Items that hide their copies no longer stop the pile forming
+
 ## 1.0
 
 - Before a build, the preview shows which way to point the camera.

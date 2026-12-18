@@ -6,7 +6,7 @@ MHT.Window = Window
 -- The main window.
 
 local MODES = { { "shapes", "Shapes" }, { "move", "Move" }, { "sketch", "3D Sketch", dev = true },
-    { "sculpt", "3D Sculpt" } }
+    { "sculpt", "3D Sculpt" }, { "christmas", "Christmas" } }
 -- Default and smallest sizes. The full and the small window keep their saved state under these prefixes.
 local SIZES = {
     window = { width = 1000, height = 724, minWidth = 820, minHeight = 650 },
@@ -341,12 +341,16 @@ function Window:Refresh()
     self:UpdateControls()
 end
 
+function Window:ShapeTab()
+    return MHT.Layout.Tabs[self.mode] ~= nil
+end
+
 function Window:PlanForItem(decorID)
-    if self.mode ~= "shapes" or not self.uiState.shapeItemID then return nil end
+    if not self:ShapeTab() or not self.uiState.shapeItemID then return nil end
     if not MHT.ItemProfiles.Dimensions(decorID) then
         return nil, "This item's size isn't known, so the shape can't be built from it."
     end
-    local plan, reason = self.settingsPanel.sections.shapes:PlanFor(decorID, decorID)
+    local plan, reason = self.settingsPanel:Section():PlanFor(decorID, decorID)
     if plan then
         self.uiState.shapeItemID = decorID
         self.refreshPending = true
@@ -355,12 +359,12 @@ function Window:PlanForItem(decorID)
 end
 
 function Window:ChoosingShape()
-    return self.tutorial ~= nil and self.tutorial:ChoosingShape()
+    return self.mode == "shapes" and self.tutorial ~= nil and self.tutorial:ChoosingShape()
 end
 
 function Window:PreviewView()
-    if self.mode ~= "shapes" then return self.mode end
-    local shape = self.settings.shape
+    if not self:ShapeTab() then return self.mode end
+    local shape = self.settings[MHT.Layout.Tabs[self.mode].key]
     if shape == "circle" and self.settings.circle.orientation == "vertical" then return "vertical" end
     local stairs = self.settings.stairs
     if shape == "stairs" and stairs.curveEnabled and stairs.curve ~= 0 then
@@ -650,8 +654,8 @@ function Window:UpdateControls()
 end
 
 function Window:Update(elapsed)
-    if self.mode == "shapes" and self.frame:IsShown() and not self:Locked() then
-        self.settingsPanel.sections.shapes:WatchSelection()
+    if self:ShapeTab() and self.frame:IsShown() and not self:Locked() then
+        self.settingsPanel:Section():WatchSelection()
     end
     self:WatchCamera()
     for _, motion in ipairs({ self.placement.motion, self.mover.motion }) do
@@ -743,7 +747,7 @@ function Window:ResetWindow()
     self.uiState.buildProgress = nil
     local settings = self.settings
     for id in pairs(MHT.Layout.Shapes) do MHT.Layout.Reset(settings, id) end
-    settings.shape = MHT.Layout.ShapeOrder[1]
+    for _, tab in pairs(MHT.Layout.Tabs) do settings[tab.key] = tab.order[1] end
     self.uiState.shapeItemID = nil
     self:Refresh()
     for prefix in pairs(SIZES) do

@@ -37,6 +37,9 @@ local VIEWS = {
     dome = { yaw = -0.50, pitch = 0.45, coverage = 0.60, x = 0.50, y = 0.45 },
     cone = { yaw = -0.50, pitch = 0.25, coverage = 0.70, x = 0.50, y = 0.45 },
     tree = { yaw = -0.50, pitch = 0.20, coverage = 0.70, x = 0.50, y = 0.45 },
+    spiral = { yaw = -0.50, pitch = 0.20, coverage = 0.70, x = 0.50, y = 0.45 },
+    star = { yaw = -0.20, pitch = 0.20, coverage = 0.65, x = 0.50, y = 0.45 },
+    snowflake = { yaw = -0.20, pitch = 0.20, coverage = 0.65, x = 0.50, y = 0.45 },
     model = { yaw = -0.60, pitch = 0.55, coverage = 0.72, x = 0.50, y = 0.50 },
 }
 VIEWS.sketch, VIEWS.sculpt = VIEWS.model, VIEWS.model

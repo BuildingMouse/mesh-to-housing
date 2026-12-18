@@ -1,4 +1,4 @@
-## Interface: 120107, 120200
+## Interface: 120107
 ## Title: Mouse Housing Tools
 ## Category: Housing
 ## IconTexture: Interface\AddOns\MouseHousingTools\Media\Logo.tga
@@ -22,6 +22,9 @@ Shapes\Dome.lua
 Shapes\Grid.lua
 Shapes\Cone.lua
 Shapes\Tree.lua
+Shapes\Spiral.lua
+Shapes\Star.lua
+Shapes\Snowflake.lua
 Items\ItemProfiles.lua
 Items\RotationAxes.lua
 Items\BuildingBlocks.lua

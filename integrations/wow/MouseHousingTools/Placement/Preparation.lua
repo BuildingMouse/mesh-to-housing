@@ -32,7 +32,7 @@ function Placement:ResetPreparation()
     self.copyRetries, self.retryDelay, self.retryWaited, self.landedWhilePaused = 0, nil, 0, false
     self.cursor, self.cursorAway, self.returnHold, self.cursorNote = nil, false, nil, nil
     self.hoverGUID, self.hoverX, self.hoverY, self.still = nil, nil, nil, 0
-    self.pile, self.detectFrames = nil, 0
+    self.pile, self.detectFrames, self.onSource = nil, 0, 0
     self.asideGUID, self.asideSteps, self.asideTotal, self.inPile = nil, 0, nil, {}
     self.shortage = nil
 end
@@ -140,7 +140,10 @@ function Placement:NextCopy()
             return
         end
     elseif self.pile == "source" and newCopy then
-        self:Abort("The cursor now points at a new copy, so the pile would drift.")
+        -- Some items hide new copies inside the source, so from here the copies move aside.
+        self.pile, self.onSource = "aside", self.copiesCreated - 1
+        self:BeginAside("This item hides its copies from the cursor, so they move aside from now on. "
+            .. "Click the new copy without moving the mouse.")
         return
     end
     if self.pile == "aside" then
@@ -172,7 +175,8 @@ end
 function Placement:Batches()
     local carried = self.carried
     local batches = MHT.Util.Copy(carried and carried.batches or {})
-    local made = self.copiesCreated - (carried and carried.count or 0)
+    local made = self.copiesCreated - (carried and carried.count or 0) - self.onSource
+    if self.onSource > 0 then batches[#batches + 1] = self.onSource end
     if made > 0 then batches[#batches + 1] = made end
     return batches
 end
@@ -184,11 +188,11 @@ function Placement:PileReady()
     pcall(self.api.GridDone, self.api)
     self.saved = nil
     self.stage = "ready"
-    if self.carried then
+    if self.carried or self.onSource > 0 then
         local biggest = 0
         for _, count in ipairs(self:Batches()) do biggest = math.max(biggest, count) end
         local few = #self.plan.items - biggest <= FEW_OFF_PILE
-        self.splitPile = few and "strays" or "split"
+        self.splitPile = not few and "split" or self.onSource > 0 and "onSource" or "strays"
         self:End(string.format("All %d copies are made. Check they're all in one pile, then press Build.",
             #self.plan.items))
         return
@@ -411,7 +415,7 @@ end
 
 function Placement:PileCount()
     if self.pile ~= "aside" then return self.copiesCreated end
-    return (self.carried and self.carried.count or 0) + self:MovedAside()
+    return (self.carried and self.carried.count or 0) + self.onSource + self:MovedAside()
 end
 
 function Placement:PrepareRemaining(shift)
